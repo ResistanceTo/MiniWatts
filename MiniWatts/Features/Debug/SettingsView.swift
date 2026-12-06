@@ -248,14 +248,7 @@ struct SettingsView: View {
     private func capacityPanel(capacity: Binding<Double>) -> some View {
         Panel("Battery energy", systemImage: "battery.100.bolt") {
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text(String(format: "%.1f Wh", capacity.wrappedValue))
-                        .mwReadout(size: 26)
-                        .foregroundStyle(Color.mwAccent)
-                    Spacer()
-                    Stepper("", value: capacity, in: 5...40, step: 0.1)
-                        .labelsHidden()
-                }
+                BatteryEnergyField(wattHours: capacity)
                 Text("Used for the %-rate estimate, which is the sole way to see discharge power — no discharge-current sensor is exposed to a sandboxed app — and for checking the charging sensors against how fast the battery level rises. Look up your model's rating and enter it here.")
                     .font(.caption)
                     .foregroundStyle(Color.mwMuted)
@@ -267,7 +260,7 @@ struct SettingsView: View {
                             .foregroundStyle(Color.mwMuted)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer()
-                        if abs(capacity.wrappedValue - rating.wattHours) > 0.05 {
+                        if abs(capacity.wrappedValue - rating.wattHours) > 0.005 {
                             Button("Use") { capacity.wrappedValue = rating.wattHours }
                                 .font(.caption.weight(.semibold))
                                 .tint(.mwAccent)
@@ -396,5 +389,89 @@ struct SettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+}
+
+/// The pack energy, typed. It used to be a stepper alone at 0.1 Wh a tap, and an
+/// iPad Air 13-inch, rated 36.59 Wh, was 216 taps from the 15 Wh default (#34). Two
+/// decimals because that is how Apple's tech specs state the rating. The stepper
+/// stays beside the field, for nudging.
+///
+/// The text is committed when the field loses focus — the Done button above the
+/// keyboard, or anything else that takes focus away — never per keystroke: a half
+/// typed "3" on the way to "36.59" would otherwise be stored, and would re-run every
+/// estimate that reads the pack energy for as long as it stood.
+private struct BatteryEnergyField: View {
+    @Binding var wattHours: Double
+    @State private var text = ""
+    @FocusState private var isFocused: Bool
+
+    /// From well under the smallest iPhone pack to past the largest iPad's, 40.88 Wh.
+    static let range: ClosedRange<Double> = 1...100
+
+    var body: some View {
+        HStack {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                TextField(Self.formatted(wattHours), text: $text)
+                    .keyboardType(.decimalPad)
+                    .focused($isFocused)
+                    .mwReadout(size: 26)
+                    .foregroundStyle(Color.mwAccent)
+                    .fixedSize()
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 3)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color.mwAccent.opacity(isFocused ? 0.14 : 0.07))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(Color.mwAccent.opacity(isFocused ? 0.6 : 0.2), lineWidth: 1)
+                    )
+                    .toolbar {
+                        ToolbarItemGroup(placement: .keyboard) {
+                            Spacer()
+                            Button("Done") { isFocused = false }
+                                .tint(.mwAccent)
+                        }
+                    }
+                Text(verbatim: "Wh")
+                    .font(.system(size: 16, weight: .medium, design: .rounded))
+                    .foregroundStyle(Color.mwMuted)
+            }
+            Spacer()
+            Stepper("", value: $wattHours, in: Self.range, step: 0.1)
+                .labelsHidden()
+        }
+        .onAppear { text = Self.formatted(wattHours) }
+        // The stepper and the model's "Use" button change the value from outside.
+        .onChange(of: wattHours) { _, value in
+            if !isFocused { text = Self.formatted(value) }
+        }
+        .onChange(of: isFocused) { _, focused in
+            if !focused { commit() }
+        }
+    }
+
+    private func commit() {
+        if let value = Self.parse(text) {
+            wattHours = (min(max(value, Self.range.lowerBound), Self.range.upperBound) * 100).rounded() / 100
+        }
+        // Whatever was typed, the field ends up showing what is stored.
+        text = Self.formatted(wattHours)
+    }
+
+    static func formatted(_ value: Double) -> String {
+        value.formatted(.number.precision(.fractionLength(2)).grouping(.never))
+    }
+
+    /// The decimal pad types the locale's separator, which the format style reads.
+    /// A point is accepted as well, for text pasted from a spec page in English.
+    static func parse(_ text: String) -> Double? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return nil }
+        if let value = try? Double(trimmed, format: .number), value.isFinite, value > 0 { return value }
+        if let value = Double(trimmed), value.isFinite, value > 0 { return value }
+        return nil
     }
 }

@@ -31,13 +31,13 @@ struct InputShortfallNotes: View {
             if let check {
                 switch check.verdict {
                 case .sensorsShort:
-                    EmptyNote(text: "The battery level is rising \(String(format: "%.1f", check.ratio))× as fast as the cell sensors account for — about \(Formatting.watts(check.levelWatts)) W from the level against \(Formatting.watts(check.cellWatts)) W measured — so they are seeing only part of the charge, and the figures here are low. Nothing is corrected. Worked out for a \(String(format: "%.1f", check.packWattHours)) Wh battery; the right value for yours goes in Settings.",
+                    EmptyNote(text: "The battery level is rising \(String(format: "%.1f", check.ratio))× as fast as the cell sensors account for — about \(Formatting.watts(check.levelWatts)) W from the level against \(Formatting.watts(check.cellWatts)) W measured — so they are seeing only part of the charge, and the figures here are low. Nothing is corrected. Worked out for a \(String(format: "%.2f", check.packWattHours)) Wh battery; the right value for yours goes in Settings.",
                               systemImage: "exclamationmark.triangle")
                 case .agrees where showsAgreement:
                     EmptyNote(text: "Battery level check: rising at about \(Formatting.watts(check.levelWatts)) W, in line with the \(Formatting.watts(check.cellWatts)) W the cell sensors measure.",
                               systemImage: "checkmark.circle")
                 case .inconclusive where showsAgreement:
-                    EmptyNote(text: "Battery level check: rising at about \(Formatting.watts(check.levelWatts)) W against \(Formatting.watts(check.cellWatts)) W measured at the cell — too far apart to agree, too close to call. It is worked out for a \(String(format: "%.1f", check.packWattHours)) Wh battery; if that is not your phone's, set it in Settings.")
+                    EmptyNote(text: "Battery level check: rising at about \(Formatting.watts(check.levelWatts)) W against \(Formatting.watts(check.cellWatts)) W measured at the cell — too far apart to agree, too close to call. It is worked out for a \(String(format: "%.2f", check.packWattHours)) Wh battery; if that is not your phone's, set it in Settings.")
                 default:
                     EmptyView()
                 }
