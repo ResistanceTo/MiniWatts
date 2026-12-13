@@ -733,6 +733,16 @@
         }
       }
     },
+    "Adjustable profile (APDO)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可调档位 (APDO)"
+          }
+        }
+      }
+    },
     "Advertised profiles" : {
       "localizations" : {
         "zh-Hans" : {
@@ -2919,6 +2929,36 @@
         }
       }
     },
+    "Fixed profiles above 3.00 A (such as 20 V × 3.25 A) require a 5 A E-Marker cable; without one the charger caps them to 3.00 A." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "超过 3.00 A 的固定档位（如 20 V × 3.25 A）需要带 E-Marker 芯片的 5 A 线材；未使用 5 A 线时充电器会将其限制在 3.00 A。"
+          }
+        }
+      }
+    },
+    "iOS reports AVS slots in UsbHvcMenu by ceiling voltage and current; MiniWatts identifies AVS from the USB-PD profile order and negotiated voltage." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS 在 UsbHvcMenu 中仅按上限电压和电流上报 AVS 档位；MiniWatts 会结合 USB-PD 规格顺序与当前协商电压识别 AVS。"
+          }
+        }
+      }
+    },
+    "Legacy USB" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "传统 USB"
+          }
+        }
+      }
+    },
     "Temperature sensors answered, but every value was excluded from derived readings. See the filter details below." : {
       "localizations" : {
         "zh-Hans" : {
@@ -2935,6 +2975,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在手机 USB-C 供电轨上测得（VQ0u × IQ0u）。适配器的数值是协商出的上限，不是功率计的读数。"
+          }
+        }
+      }
+    },
+    "Operating at %@ · %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前运行 %1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "Protocol" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "协议"
+          }
+        }
+      }
+    },
+    "Selected profile" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选中档位"
+          }
+        }
+      }
+    },
+    "Undecoded APDO slots (65535) are adjustable profiles such as PPS whose range iOS does not expose." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未解码的 APDO 槽位（65535）属于 PPS 等可调电压档位，iOS 未向应用暴露其具体范围。"
           }
         }
       }

@@ -290,6 +290,18 @@ struct DebugView: View {
             lines.append(contentsOf: monitor.snapshot.temperatureWarnings)
         }
         var powerLines: [String] = []
+        if monitor.snapshot.externalConnected {
+            let protocolLabel = monitor.snapshot.chargingProtocol.technicalLabel
+                ?? String(describing: monitor.snapshot.chargingProtocol)
+            var parts = ["protocol = \(protocolLabel)"]
+            if let contract = monitor.snapshot.negotiatedContract {
+                parts.append("contract = \(contract.summaryLabel)")
+            }
+            if let selected = monitor.snapshot.selectedProfile {
+                parts.append("menu index = \(selected.index) (\(selected.badge) \(selected.label))")
+            }
+            powerLines.append(parts.joined(separator: ", "))
+        }
         if let partial = monitor.snapshot.partialInputWatts, let cell = monitor.snapshot.batteryWatts {
             powerLines.append(String(format: "input sensors = %.2f W, into cell = %.2f W — input excluded from derived values: less than the cell receives",
                                      partial, cell))
