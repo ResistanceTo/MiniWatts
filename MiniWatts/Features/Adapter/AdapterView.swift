@@ -116,11 +116,37 @@ struct AdapterView: View {
                 DetailRow(label: "Model", value: snapshot.adapterModel)
                 DetailRow(label: "Serial", value: snapshot.adapterSerial)
                 DetailRow(label: "Source", value: snapshot.adapterSource)
+                DetailRow(label: "Protocol", value: protocolDisplayName)
                 DetailRow(label: "Power tier", value: snapshot.adapterPowerTier.map(String.init))
-                DetailRow(label: "Negotiated max", value: snapshot.negotiatedProfile?.label)
+                DetailRow(label: "Negotiated max", value: snapshot.negotiatedContract?.summaryLabel)
+                DetailRow(label: "Selected profile", value: selectedProfileValue)
                 DetailRow(label: "Transport", value: DetailRow.transportName(wireless: snapshot.adapterIsWireless))
             }
         }
+    }
+
+    private var protocolDisplayName: String? {
+        if let technical = snapshot.chargingProtocol.technicalLabel { return technical }
+        switch snapshot.chargingProtocol {
+        case .legacyUSB: return String(localized: "Legacy USB")
+        case .wireless: return String(localized: "Wireless")
+        default: return nil
+        }
+    }
+
+    private var selectedProfileValue: String? {
+        guard let selected = snapshot.selectedProfile else { return nil }
+        let differsFromContract = snapshot.negotiatedContract.map {
+            selected.voltageMillivolts != $0.voltageMillivolts || selected.currentMilliamps != $0.currentMilliamps
+        } ?? false
+        guard selected.isAdjustable || differsFromContract else { return nil }
+        if selected.isUndecoded {
+            return String(localized: "Adjustable profile (APDO)")
+        }
+        if let maxWatts = selected.wattsLabel {
+            return "\(selected.badge) · \(selected.label) (\(maxWatts))"
+        }
+        return "\(selected.badge) · \(selected.label)"
     }
 
     // MARK: Profiles
@@ -131,10 +157,34 @@ struct AdapterView: View {
             if snapshot.adapterProfiles.isEmpty {
                 EmptyNote(text: "This adapter published no PD profile menu. Legacy USB-A chargers and some wireless pads report only a single voltage and current.")
             } else {
-                VStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 8) {
                     ForEach(snapshot.adapterProfiles) { profile in
+                        let isActive = profile.index == snapshot.selectedProfile?.index
                         ProfileRow(profile: profile,
-                                   isActive: profile.index == snapshot.negotiatedProfile?.index)
+                                   isActive: isActive,
+                                   activeContract: isActive ? snapshot.negotiatedContract : nil)
+                    }
+
+                    if snapshot.adapterSupportsAVS {
+                        Text("iOS reports AVS slots in UsbHvcMenu by ceiling voltage and current; MiniWatts identifies AVS from the USB-PD profile order and negotiated voltage.")
+                            .font(.caption2)
+                            .foregroundStyle(Color.mwMuted)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 2)
+                    }
+
+                    if snapshot.adapterHasUndecodedAPDO {
+                        Text("Undecoded APDO slots (65535) are adjustable profiles such as PPS whose range iOS does not expose.")
+                            .font(.caption2)
+                            .foregroundStyle(Color.mwMuted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    if snapshot.hasThreeAmpCappedHighVoltageFixed && !snapshot.hasHighCurrentFixedProfile {
+                        Text("Fixed profiles above 3.00 A (such as 20 V × 3.25 A) require a 5 A E-Marker cable; without one the charger caps them to 3.00 A.")
+                            .font(.caption2)
+                            .foregroundStyle(Color.mwMuted)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -358,18 +408,55 @@ private struct RailRow: Identifiable {
 struct ProfileRow: View {
     let profile: PDProfile
     let isActive: Bool
+    let activeContract: NegotiatedContract?
+
+    init(profile: PDProfile, isActive: Bool, activeContract: NegotiatedContract? = nil) {
+        self.profile = profile
+        self.isActive = isActive
+        self.activeContract = activeContract
+    }
+
+    private var badgeTint: Color {
+        switch profile.kind {
+        case .sprAVS, .eprAVS: .mwAccent
+        case .fixed, .undecodedAPDO: .mwMuted
+        }
+    }
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: isActive ? "largecircle.fill.circle" : "circle")
-                .font(.system(size: 13))
-                .foregroundStyle(isActive ? Color.mwAccent : Color.mwMuted.opacity(0.5))
-            Text(verbatim: profile.label)
-                .mwMono(size: 13, weight: isActive ? .semibold : .regular)
-            Spacer()
-            Text(String(format: "%.0f W", profile.watts))
-                .mwReadout(size: 14, weight: .semibold)
-                .foregroundStyle(isActive ? Color.mwAccent : Color.mwMuted)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Image(systemName: isActive ? "largecircle.fill.circle" : "circle")
+                    .font(.system(size: 13))
+                    .foregroundStyle(isActive ? Color.mwAccent : Color.mwMuted.opacity(0.5))
+                if profile.isUndecoded {
+                    Text("Adjustable profile (APDO)")
+                        .font(.system(size: 13, weight: isActive ? .semibold : .regular))
+                } else {
+                    Text(verbatim: profile.label)
+                        .mwMono(size: 13, weight: isActive ? .semibold : .regular)
+                }
+                Text(verbatim: profile.badge)
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .foregroundStyle(badgeTint)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(
+                        Capsule()
+                            .fill(badgeTint.opacity(0.15))
+                    )
+                Spacer(minLength: 8)
+                Text(verbatim: profile.wattsLabel ?? "—")
+                    .mwReadout(size: 14, weight: .semibold)
+                    .foregroundStyle(isActive ? Color.mwAccent : Color.mwMuted)
+            }
+
+            if isActive, profile.isAdjustable, let contract = activeContract {
+                Text("Operating at \(contract.label) · \(contract.wattsLabel)")
+                    .font(.caption2)
+                    .foregroundStyle(Color.mwAccent)
+                    .padding(.leading, 21)
+            }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
