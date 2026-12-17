@@ -297,6 +297,9 @@ struct DebugView: View {
         if monitor.snapshot.mayReadHalfInput {
             powerLines.append("iPhone19,x on a wired profile above 30 W — readings may be about half; cable figures withheld")
         }
+        if monitor.snapshot.isOnUnreportedProfile {
+            powerLines.append("active UsbHvcMenu index \(monitor.snapshot.negotiatedProfileIndex ?? -1) is a 65535 × 65535 entry (taken for PPS/AVS) — cable figures withheld")
+        }
         if let check = monitor.levelRateCheck {
             powerLines.append(String(format: "level check: +%d%% in %.0f s = %.2f W at %.2f Wh, cell sensors %.2f W, ratio %.2f — %@",
                                      check.percentRise, check.span, check.levelWatts, check.packWattHours,

@@ -30,10 +30,40 @@ extension ChargeSession {
 
 struct SessionsView: View {
     @Environment(PowerMonitor.self) private var monitor
+    @Binding var showsArchive: Bool
     @State private var confirmingDelete = false
 
     var body: some View {
-        PageScaffold("History", glow: .mwBattery, toolbar: AnyView(toolbar), layout: .list) {
+        NavigationStack {
+            ZStack {
+                Backdrop(glow: .mwBattery)
+                if showsArchive {
+                    BatteryArchiveView(header: AnyView(sectionPicker))
+                } else {
+                    charges
+                }
+            }
+            .navigationTitle("History")
+            .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                if !showsArchive {
+                    ToolbarItem(placement: .topBarTrailing) { toolbar }
+                }
+            }
+        }
+    }
+
+    private var sectionPicker: some View {
+        Picker("History", selection: $showsArchive) {
+            Text("Charges").tag(false)
+            Text("Battery archive").tag(true)
+        }
+        .pickerStyle(.segmented)
+        .frame(maxWidth: 520)
+    }
+
+    private var charges: some View {
+        PanelScroll(layout: .list, header: AnyView(sectionPicker)) {
             if let session = monitor.currentSession {
                 currentPanel(session)
             }
@@ -64,6 +94,7 @@ struct SessionsView: View {
 
     private var toolbar: some View {
         Button { confirmingDelete = true } label: { Image(systemName: "trash") }
+            .accessibilityLabel("Delete all saved sessions?")
             .tint(.mwDanger)
             .disabled(monitor.sessions.isEmpty)
     }

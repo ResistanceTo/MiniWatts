@@ -232,9 +232,17 @@ current into the cell fell from 0.76 A to 0.51 A; over USB-C the same pair equal
 `UsbHvcMenu` profile's `MaxVoltage` × `MaxCurrent` exactly (5 V × 3 A) while the phone
 drew 3.9 W. Use it for the rating, never for live draw.
 
-**A `UsbHvcMenu` entry of 65535 mV × 65535 mA is a placeholder, not a profile.** An
-iPhone 18 Pro Max listed one as its seventh entry; `adapterProfiles` drops it. What it
-stands for is not known.
+**A `UsbHvcMenu` entry of 65535 mV × 65535 mA is not a fixed profile — most likely an
+adjustable one (PPS or AVS), inferred.** An iPhone 18 Pro Max on a 45 W charger listed
+five fixed profiles and then two of these (#16). The menu has only `MaxVoltage` and
+`MaxCurrent`, which cannot describe a range, and USB PD always puts adjustable supplies
+after the fixed ones. `adapterProfiles` keeps them out of the fixed list;
+`adapterUnreportedProfileIndices` lists them, and the Adapter page shows them as
+"Adjustable · range not reported", marked inferred. When `UsbHvcHvcIndex` points at one
+(`isOnUnreportedProfile`), the cable figures refuse — neither the single-sample drop nor
+the fit holds on a supply whose voltage the phone moves — and Raw data says so. No dump
+has been taken in that state (#35 asks for SPR AVS on an 18 Pro), so what `AdapterVoltage`
+reads then, and whether the phone ever selects one, is not known.
 
 **No discharge-current sensor exists.** Discharge power comes from the %-rate estimate
 against a pack energy the user sets in Settings. Until they do, `PowerMonitor.modelRating`
@@ -788,6 +796,8 @@ faked level rising 1 % per 15 s. Not on a device.
   inside the hole.
 - **An unreadable history file is moved aside**, to `charge-sessions.corrupt-<time>.json`,
   and Raw data says so. Moved, not copied, or every launch sets aside another one.
+  The battery archive does the same (`battery-archive.corrupt-<time>.json`, said on its
+  page), but only when the file was read and cannot be decoded.
 - A build older than v1.5.0 cannot read a v1.5.0 history file (optional samples), and
   would overwrite it. Nothing to do about that from here; it only bites on a downgrade.
 

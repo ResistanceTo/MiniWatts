@@ -632,7 +632,8 @@ nonisolated struct PowerSnapshot: @unchecked Sendable {
     /// answer that `PathResistanceMeter` deliberately refuses to give: no waiting for
     /// the current to move, at the cost of trusting the contract voltage.
     var inputVoltageDropVolts: Double? {
-        guard !isWirelessInput, let measured = usbInputVoltage, measured > 0.5,
+        // An adjustable supply has no fixed contract voltage to subtract from.
+        guard !isWirelessInput, !isOnUnreportedProfile, let measured = usbInputVoltage, measured > 0.5,
               let contract = adapterVoltageMillivolts, contract > 0 else { return nil }
         return Double(contract) / 1000 - measured
     }
@@ -697,9 +698,41 @@ nonisolated struct PowerSnapshot: @unchecked Sendable {
         .sorted { $0.voltageMillivolts < $1.voltageMillivolts }
     }
 
+    /// The menu entries iOS lists as 65535 mV × 65535 mA, by index.
+    ///
+    /// Most likely adjustable supplies — PPS, or AVS on a USB PD 3.2 charger (#35) —
+    /// which is inferred, not read. The menu's two keys can only describe a fixed
+    /// profile, one voltage and one current, and an adjustable one is a range. Both
+    /// iPhone 18 Pro Max dumps in #16 came from a 45 W charger that listed its five
+    /// fixed profiles and then two of these; USB PD always puts adjustable supplies
+    /// after the fixed ones. Which kind each is, and its range, iOS does not say.
+    var adapterUnreportedProfileIndices: [Int] {
+        guard let menu = adapter?["UsbHvcMenu"] as? [[String: Any]] else { return [] }
+        return menu.compactMap { entry in
+            guard int("MaxVoltage", in: entry) == 0xFFFF || int("MaxCurrent", in: entry) == 0xFFFF
+            else { return nil }
+            return int("Index", in: entry)
+        }
+    }
+
+    /// True when the phone's active profile is one of `adapterUnreportedProfileIndices`.
+    ///
+    /// No dump has been taken in that state, so nothing is known about what the rest
+    /// of the adapter dictionary says then — whether `AdapterVoltage` follows the
+    /// voltage the phone asks for, or stays put. On an adjustable supply the phone
+    /// sets the voltage as it charges, so the cable figures, which need either a
+    /// fixed contract voltage or a supply that holds still, are withheld.
+    var isOnUnreportedProfile: Bool {
+        guard let active = negotiatedProfileIndex else { return false }
+        return adapterUnreportedProfileIndices.contains(active)
+    }
+
+    /// The menu index the phone is using, as the adapter dictionary reports it.
+    var negotiatedProfileIndex: Int? { int("UsbHvcHvcIndex", in: adapter) }
+
     /// The profile currently in use, from the adapter's active index.
     var negotiatedProfile: PDProfile? {
-        if let active = int("UsbHvcHvcIndex", in: adapter),
+        if let active = negotiatedProfileIndex,
            let profile = adapterProfiles.first(where: { $0.index == active }) {
             return profile
         }

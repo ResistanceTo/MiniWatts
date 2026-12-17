@@ -126,15 +126,29 @@ struct AdapterView: View {
     // MARK: Profiles
 
     private var profilesPanel: some View {
-        Panel("Advertised profiles", systemImage: "list.bullet.rectangle",
-              trailing: snapshot.adapterProfiles.isEmpty ? nil : Text(verbatim: "\(snapshot.adapterProfiles.count)")) {
-            if snapshot.adapterProfiles.isEmpty {
+        let unreported = snapshot.adapterUnreportedProfileIndices
+        let count = snapshot.adapterProfiles.count + unreported.count
+        return Panel("Advertised profiles", systemImage: "list.bullet.rectangle",
+                     trailing: count == 0 ? nil : Text(verbatim: "\(count)")) {
+            if count == 0 {
                 EmptyNote(text: "This adapter published no PD profile menu. Legacy USB-A chargers and some wireless pads report only a single voltage and current.")
             } else {
-                VStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 8) {
                     ForEach(snapshot.adapterProfiles) { profile in
                         ProfileRow(profile: profile,
-                                   isActive: profile.index == snapshot.negotiatedProfile?.index)
+                                   isActive: !snapshot.isOnUnreportedProfile
+                                       && profile.index == snapshot.negotiatedProfile?.index)
+                    }
+                    ForEach(unreported, id: \.self) { index in
+                        UnreportedProfileRow(isActive: snapshot.isOnUnreportedProfile
+                                                 && snapshot.negotiatedProfileIndex == index)
+                    }
+                    if !unreported.isEmpty {
+                        Text("iOS lists these with no voltage or current. A fixed profile always has both, and USB PD puts adjustable supplies — PPS, and AVS on newer chargers — after every fixed one, so that is most likely what they are. Which kind, and over what range, iOS does not say.")
+                            .font(.caption)
+                            .foregroundStyle(Color.mwMuted)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 2)
                     }
                 }
             }
@@ -206,7 +220,13 @@ struct AdapterView: View {
     private var connectionPanel: some View {
         Panel("Cable and connection", systemImage: "cable.connector.horizontal",
               trailing: monitor.pathResistance.map { Text("\($0.sampleCount) samples") }) {
-            if let resistance {
+            if snapshot.isOnUnreportedProfile {
+                // Ahead of a resistance left over from a fixed profile earlier in the
+                // same connection: the drop and the share of current next to it would
+                // be measured against a contract that no longer holds.
+                EmptyNote(text: "The charger is on an adjustable profile. The phone sets the voltage as it charges, so there is no fixed contract to measure the drop from and no steady supply to fit a line to. The figures come back on a fixed profile.",
+                          systemImage: "slider.horizontal.3")
+            } else if let resistance {
                 VStack(alignment: .leading, spacing: 12) {
                     if isSagging { sagBanner }
                     HStack(alignment: .top, spacing: 10) {
@@ -388,6 +408,32 @@ struct ProfileRow: View {
 /// Which it is, is knowable at the call site and nowhere else — hence two initialisers
 /// rather than one `String` that silently took the non-localising `Text` overload and
 /// opted every label out of translation.
+/// A menu entry iOS reports with no voltage or current. See
+/// `PowerSnapshot.adapterUnreportedProfileIndices` for why it reads as an adjustable
+/// supply, and why that is marked inferred.
+struct UnreportedProfileRow: View {
+    let isActive: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: isActive ? "largecircle.fill.circle" : "circle.dashed")
+                .font(.system(size: 13))
+                .foregroundStyle(isActive ? Color.mwAccent : Color.mwMuted.opacity(0.5))
+            Text("Adjustable · range not reported")
+                .font(.system(size: 13, weight: isActive ? .semibold : .regular))
+                .foregroundStyle(isActive ? Color.primary : Color.mwMuted)
+            Spacer(minLength: 6)
+            Pill(text: Text("inferred"), systemImage: "questionmark.circle", tint: .mwLoss)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(isActive ? Color.mwAccent.opacity(0.12) : Color.mwMuted.opacity(0.06))
+        )
+    }
+}
+
 struct DetailRow: View {
     private let label: Text
     /// Always a measured or reported value — a serial number, a wattage, a

@@ -34,6 +34,16 @@
         }
       }
     },
+    "Adjustable · range not reported" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可调规格 · 范围未报告"
+          }
+        }
+      }
+    },
     "around %@" : {
       "localizations" : {
         "zh-Hans" : {
@@ -224,6 +234,16 @@
         }
       }
     },
+    "iOS lists these with no voltage or current. A fixed profile always has both, and USB PD puts adjustable supplies — PPS, and AVS on newer chargers — after every fixed one, so that is most likely what they are. Which kind, and over what range, iOS does not say." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS 列出这几项时没有给出电压和电流。固定规格总会同时给出两者，而 USB PD 会把可调电源（PPS，以及较新充电器上的 AVS）排在所有固定规格之后，所以它们很可能就是可调规格。具体是哪一种、范围是多少，iOS 没有说明。"
+          }
+        }
+      }
+    },
     "Lost in the path" : {
       "localizations" : {
         "zh-Hans" : {
@@ -380,6 +400,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "电量上升的速度是电芯传感器所能解释的 %1$@ 倍 —— 按电量推算约 %2$@ W，实测只有 %3$@ W —— 说明传感器只测到了部分充电功率，这里的数值偏低。这里不做修正。以上按 %4$@ Wh 的电池能量计算；你的手机的正确数值请在设置中填写。"
+          }
+        }
+      }
+    },
+    "The charger is on an adjustable profile. The phone sets the voltage as it charges, so there is no fixed contract to measure the drop from and no steady supply to fit a line to. The figures come back on a fixed profile." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "充电器正在使用可调供电规格。手机在充电过程中自行设定电压，所以既没有固定的协商电压可以用来计算压降，也没有稳定的电源可以拟合直线。回到固定规格后，这些数值会重新出现。"
           }
         }
       }
@@ -2935,6 +2965,855 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在手机 USB-C 供电轨上测得（VQ0u × IQ0u）。适配器的数值是协商出的上限，不是功率计的读数。"
+          }
+        }
+      }
+    },
+    "Charges" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "充电记录"
+          }
+        }
+      }
+    },
+    "Battery archive" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "电池档案"
+          }
+        }
+      }
+    },
+    "Full charge (mAh)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "满充容量（mAh）"
+          }
+        }
+      }
+    },
+    "Daily battery range (%)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每日电量区间（%）"
+          }
+        }
+      }
+    },
+    "Weighted Ra (mΩ)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加权内阻（mΩ）"
+          }
+        }
+      }
+    },
+    "Trends" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "历史趋势"
+          }
+        }
+      }
+    },
+    "Trend" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "趋势指标"
+          }
+        }
+      }
+    },
+    "Time range" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "时间范围"
+          }
+        }
+      }
+    },
+    "This trend needs at least two dates with readings in the selected range. Ranges end on the latest report." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所选范围内至少需要两天有该项读数。时间范围从最新报告日期往前计算。"
+          }
+        }
+      }
+    },
+    "7 days" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "7 天"
+          }
+        }
+      }
+    },
+    "30 days" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "30 天"
+          }
+        }
+      }
+    },
+    "90 days" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "90 天"
+          }
+        }
+      }
+    },
+    "All" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部"
+          }
+        }
+      }
+    },
+    "Report date" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "报告日期"
+          }
+        }
+      }
+    },
+    "Run" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连续区间"
+          }
+        }
+      }
+    },
+    "Capacity references" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "容量对比"
+          }
+        }
+      }
+    },
+    "Cell resistance" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "电芯内阻"
+          }
+        }
+      }
+    },
+    "Battery diagnostics" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "电池诊断"
+          }
+        }
+      }
+    },
+    "Ratios use the full charge capacity and the reference reported in this log. The system percentage may differ." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以下比例按这份日志中的满充容量和对应基准计算，可能与系统报告的百分比不同。"
+          }
+        }
+      }
+    },
+    "Design capacity" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设计容量"
+          }
+        }
+      }
+    },
+    "Peak full charge" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "历史满充峰值"
+          }
+        }
+      }
+    },
+    "Raw maximum" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原始最大容量"
+          }
+        }
+      }
+    },
+    "Full charge vs. design" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "满充容量占设计容量"
+          }
+        }
+      }
+    },
+    "Full charge vs. peak" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "满充容量占历史峰值"
+          }
+        }
+      }
+    },
+    "Qmax (cell 0)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "电芯 0 的 Qmax"
+          }
+        }
+      }
+    },
+    "Last Qmax update at cycle" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上次更新 Qmax 时的循环次数"
+          }
+        }
+      }
+    },
+    "Weighted Ra" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加权内阻"
+          }
+        }
+      }
+    },
+    "Chemical weighted Ra" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "化学加权内阻"
+          }
+        }
+      }
+    },
+    "The gauge reports resistance by table index. Charger and cable resistance are measured separately." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "图中为电量计按档位报告的电芯内阻。充电器和线缆的路径电阻单独测算。"
+          }
+        }
+      }
+    },
+    "Extremes may cover the battery’s lifetime. Temperature scaling is estimated. Flags alone cannot verify battery authenticity or safety." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "极值可能涵盖电池整个使用周期，温度换算为估算值。单凭标记无法判断电池是否原装或安全。"
+          }
+        }
+      }
+    },
+    "Reported fields" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日志中的电池字段"
+          }
+        }
+      }
+    },
+    "Unexpected shutdowns" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "意外关机次数"
+          }
+        }
+      }
+    },
+    "Safety events" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "安全事件总计"
+          }
+        }
+      }
+    },
+    "Counters present" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已报告的计数项"
+          }
+        }
+      }
+    },
+    "Serial change flag" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "序列号变更标记"
+          }
+        }
+      }
+    },
+    "Manufacturing code" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "生产批次代码"
+          }
+        }
+      }
+    },
+    "Maximum pack voltage" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "电池组最高电压"
+          }
+        }
+      }
+    },
+    "Minimum pack voltage" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "电池组最低电压"
+          }
+        }
+      }
+    },
+    "Maximum charge current" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最大充电电流"
+          }
+        }
+      }
+    },
+    "Maximum discharge current" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最大放电电流"
+          }
+        }
+      }
+    },
+    "Maximum temperature (est.)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最高温度（估算）"
+          }
+        }
+      }
+    },
+    "Minimum temperature (est.)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最低温度（估算）"
+          }
+        }
+      }
+    },
+    "Delete imported battery data?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除已导入的电池数据？"
+          }
+        }
+      }
+    },
+    "%lld days" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 天"
+          }
+        }
+      }
+    },
+    "iOS analytics" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS 分析日志"
+          }
+        }
+      }
+    },
+    "Analytics files" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分析日志"
+          }
+        }
+      }
+    },
+    "Import logs" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入日志"
+          }
+        }
+      }
+    },
+    "Delete this day" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除这一天"
+          }
+        }
+      }
+    },
+    "Clear battery archive" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清空电池档案"
+          }
+        }
+      }
+    },
+    "Export battery data as CSV" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导出电池数据为 CSV"
+          }
+        }
+      }
+    },
+    "Manage battery archive" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "管理电池档案"
+          }
+        }
+      }
+    },
+    "Could not read a file. Save it to Files and try again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取文件。请将它存储到“文件”后重试。"
+          }
+        }
+      }
+    },
+    "Delete %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除 %@ 的记录"
+          }
+        }
+      }
+    },
+    "Your charge sessions and original files will be kept." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "充电记录和原始文件都会保留。"
+          }
+        }
+      }
+    },
+    "See cycle count, full charge capacity and daily battery levels from your own iOS analytics reports." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从 iOS 分析日志中查看循环次数、满充容量和每日电量区间。"
+          }
+        }
+      }
+    },
+    "1. In Settings → Privacy & Security → Analytics & Improvements, turn on Share iPhone Analytics (its name varies by device). Without it iOS usually writes no Analytics-… files. It also sends diagnostic and usage data to Apple." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1. 前往“设置 → 隐私与安全性 → 分析与改进”，打开“共享 iPhone 分析”（名称因设备而异）。不打开时，iOS 通常不会生成 Analytics-… 文件。打开后也会向 Apple 发送诊断和使用数据。"
+          }
+        }
+      }
+    },
+    "2. Wait at least a day, then open Analytics Data (View Analytics Logs on newer iOS) on the same page and search for “Analytics-”. Some devices may still have none. Crash and resource reports with other names hold no battery readings." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2. 至少等一天，再进入同一页面的“分析数据”（较新的 iOS 上名称可能不同），搜索“Analytics-”。部分设备可能仍然没有。其他名称的崩溃或资源占用报告不含电池读数。"
+          }
+        }
+      }
+    },
+    "3. Open the file and share it with MiniWatts, or save it to Files and select one or more logs here." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3. 打开文件并分享给 MiniWatts，或存储到“文件”后在这里选择一份或多份日志。"
+          }
+        }
+      }
+    },
+    "Reading logs…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在读取日志…"
+          }
+        }
+      }
+    },
+    "Only the report date, time and supported battery readings are saved locally. Choose logs from this device only." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅在本地保存报告日期、时间和支持的电池读数。请只选择本机日志。"
+          }
+        }
+      }
+    },
+    "Daily battery range" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当日电量区间"
+          }
+        }
+      }
+    },
+    "Earlier report" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一份报告"
+          }
+        }
+      }
+    },
+    "Later report" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一份报告"
+          }
+        }
+      }
+    },
+    "Full charge" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "满充容量"
+          }
+        }
+      }
+    },
+    "Maximum capacity" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最大容量"
+          }
+        }
+      }
+    },
+    "Charges on this date" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当日充电记录"
+          }
+        }
+      }
+    },
+    "No saved charge started on this date. Daily levels alone cannot reconstruct a charge." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有在当天开始的已保存充电记录。仅凭当日电量区间无法还原充电过程。"
+          }
+        }
+      }
+    },
+    "Added %lld · Updated %lld · Unchanged %lld · Skipped %lld" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新增 %lld · 更新 %lld · 未变 %lld · 跳过 %lld"
+          }
+        }
+      }
+    },
+    "No supported battery fields." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未找到支持的电池字段。"
+          }
+        }
+      }
+    },
+    "No report date in the header or filename." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件头和文件名中均未找到有效报告日期。"
+          }
+        }
+      }
+    },
+    "The report is for a different model." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "报告来自其他机型。"
+          }
+        }
+      }
+    },
+    "File exceeds 128 MB." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件超过 128 MB。"
+          }
+        }
+      }
+    },
+    "The battery archive could not be read, so a new one was started. The old file was kept as a backup." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取电池档案，已新建一份。原文件已保留为备份。"
+          }
+        }
+      }
+    },
+    "The battery archive could not be read. The original file was left untouched." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取电池档案，原档案文件已保留。"
+          }
+        }
+      }
+    },
+    "Could not update the battery archive. No changes were saved." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法更新电池档案，未保存更改。"
+          }
+        }
+      }
+    },
+    "Import Battery Logs" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入电池日志"
+          }
+        }
+      }
+    },
+    "Add battery readings from selected Analytics files to the local battery archive." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将所选分析日志中的电池读数添加到本地电池档案。"
+          }
+        }
+      }
+    },
+    "Could not update the battery archive. Check the files and try again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法更新电池档案。请检查文件后重试。"
+          }
+        }
+      }
+    },
+    "Estimate from %@ at 3.87 V: %@ Wh" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "根据 %@ 的日志按 3.87 V 估算为 %@ Wh"
+          }
+        }
+      }
+    },
+    "Latest battery log" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最新电池日志"
+          }
+        }
+      }
+    },
+    "Cycles in log" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日志循环次数"
+          }
+        }
+      }
+    },
+    "Maximum capacity in log" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日志最大容量"
+          }
+        }
+      }
+    },
+    "Import Analytics files under History → Battery archive to see cycle count and capacity when available." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“历史 → 电池档案”中导入分析日志，可查看其中的循环次数和容量。"
+          }
+        }
+      }
+    },
+    "mΩ" : {
+      "shouldTranslate" : false
+    },
+    "Ra" : {
+      "shouldTranslate" : false
+    },
+    "MiniWatts-Battery.csv" : {
+      "shouldTranslate" : false
+    },
+    "1 day" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 天"
           }
         }
       }
