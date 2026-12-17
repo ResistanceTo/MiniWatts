@@ -400,14 +400,6 @@ struct ProfileRow: View {
     }
 }
 
-/// Label on the left, value on the right, hidden entirely when there is no value.
-///
-/// The label is a `Text` for the same reason `Panel.trailing` is: a detail row shows
-/// copy on the Adapter page ("Manufacturer") and a raw IOKit key on the Raw data page
-/// (`AppleRawAdapterDetails`), and only one of those may reach the string catalog.
-/// Which it is, is knowable at the call site and nowhere else — hence two initialisers
-/// rather than one `String` that silently took the non-localising `Text` overload and
-/// opted every label out of translation.
 /// A menu entry iOS reports with no voltage or current. See
 /// `PowerSnapshot.adapterUnreportedProfileIndices` for why it reads as an adjustable
 /// supply, and why that is marked inferred.
@@ -434,6 +426,14 @@ struct UnreportedProfileRow: View {
     }
 }
 
+/// Label on the left, value on the right, hidden entirely when there is no value.
+///
+/// The label is a `Text` for the same reason `Panel.trailing` is: a detail row shows
+/// copy on the Adapter page ("Manufacturer") and a raw IOKit key on the Raw data page
+/// (`AppleRawAdapterDetails`), and only one of those may reach the string catalog.
+/// Which it is, is knowable at the call site and nowhere else — hence two initialisers
+/// rather than one `String` that silently took the non-localising `Text` overload and
+/// opted every label out of translation.
 struct DetailRow: View {
     private let label: Text
     /// Always a measured or reported value — a serial number, a wattage, a

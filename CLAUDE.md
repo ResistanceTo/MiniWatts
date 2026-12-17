@@ -600,11 +600,12 @@ that, which is why `Backdrop`'s `.animation(_:value: glow)` restarted an 0.8 s
 full-screen `plusLighter` animation every second on the Thermal tab for a temperature
 that had not moved. Every palette entry is now a `static let`; keep it that way.
 
-`MiniWatts/Info.plist` holds **one key**, `UIBackgroundModes`, and should hold no
-more: everything else in the bundle comes from `GENERATE_INFOPLIST_FILE` plus the
+`MiniWatts/Info.plist` holds **only keys that have no build setting**: `UIBackgroundModes`,
+without which Picture in Picture will not start, and `CFBundleDocumentTypes` with
+`UTImportedTypeDeclarations`, which are what offer MiniWatts for an analytics log.
+Everything else in the bundle comes from `GENERATE_INFOPLIST_FILE` plus the
 `INFOPLIST_KEY_*` settings, which are merged with the file. Put new keys in
-`INFOPLIST_KEY_*`. `UIBackgroundModes` is there because it has no build setting —
-Xcode's own spec defines none — and Picture in Picture will not start without it.
+`INFOPLIST_KEY_*`.
 The file had been deleted once before, when its only key was
 `CADisableMinimumFrameDurationOnPhone` (120 Hz for data that changes once a second),
 and Xcode dropped the `INFOPLIST_FILE` setting along with it. Note that the app

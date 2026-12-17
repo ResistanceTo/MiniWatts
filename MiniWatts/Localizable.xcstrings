@@ -3739,16 +3739,6 @@
         }
       }
     },
-    "Could not update the battery archive. Check the files and try again." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法更新电池档案。请检查文件后重试。"
-          }
-        }
-      }
-    },
     "Estimate from %@ at 3.87 V: %@ Wh" : {
       "localizations" : {
         "zh-Hans" : {

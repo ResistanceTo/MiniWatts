@@ -1,6 +1,12 @@
 import AppIntents
 import Foundation
 
+private nonisolated struct ArchiveNotSaved: Error, CustomLocalizedStringResourceConvertible {
+    var localizedStringResource: LocalizedStringResource {
+        "Could not update the battery archive. No changes were saved."
+    }
+}
+
 struct ImportBatteryLogsIntent: AppIntent {
     nonisolated static var title: LocalizedStringResource { "Import Battery Logs" }
     nonisolated static var description: IntentDescription? {
@@ -22,7 +28,10 @@ struct ImportBatteryLogsIntent: AppIntent {
             }
         }
         guard let report = await archive.ingest(inputs) else {
-            throw $files.needsValueError("Could not update the battery archive. Check the files and try again.")
+            // A file that cannot be used is counted as skipped, so this is the archive
+            // itself. Asking for the files again would not help, and would leave an
+            // unattended automation waiting at a prompt.
+            throw ArchiveNotSaved()
         }
         return .result(value: ([report.message] + report.reasons).joined(separator: "\n"))
     }

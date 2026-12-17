@@ -10,8 +10,8 @@
 	<array>
 		<string>audio</string>
 	</array>
-	<key>LSSupportsOpeningDocumentsInPlace</key>
-	<true/>
+	<!-- Opening an analytics log with MiniWatts. Like the key above, these two have no
+	     build setting; everything that has one is an INFOPLIST_KEY_* setting. -->
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

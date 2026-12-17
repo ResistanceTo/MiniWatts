@@ -246,6 +246,14 @@ struct SettingsView: View {
         }
     }
 
+    /// From the newest log that carries a full charge capacity; not every log does.
+    private var suggestedEnergy: (day: String, wattHours: Double)? {
+        for day in archive.days {
+            if let wattHours = PowerMonitor.suggestedEnergy(from: day) { return (day.id, wattHours) }
+        }
+        return nil
+    }
+
     private func capacityPanel(capacity: Binding<Double>) -> some View {
         Panel("Battery energy", systemImage: "battery.100.bolt") {
             VStack(alignment: .leading, spacing: 12) {
@@ -271,9 +279,9 @@ struct SettingsView: View {
                 if let designCapacity = monitor.snapshot.designCapacity, designCapacity > 0 {
                     EmptyNote(text: "IOKit reported a design capacity of \(designCapacity) mAh on this system, so that value is being used instead.",
                               systemImage: "checkmark.circle")
-                } else if let day = archive.days.first, let wh = PowerMonitor.suggestedEnergy(from: day) {
+                } else if let (day, wh) = suggestedEnergy {
                     HStack {
-                        Text("Estimate from \(day.id) at 3.87 V: \(wh.formatted()) Wh")
+                        Text("Estimate from \(day) at 3.87 V: \(wh.formatted()) Wh")
                             .font(.caption)
                             .foregroundStyle(Color.mwMuted)
                             .fixedSize(horizontal: false, vertical: true)
