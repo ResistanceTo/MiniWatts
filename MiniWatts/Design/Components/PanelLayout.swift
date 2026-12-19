@@ -39,7 +39,14 @@ struct PanelScroll<Content: View>: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let isWide = proxy.size.width >= widePanelsMinimumWidth
+            // The iPhone Duo's inner screen (≈670 pt wide in either orientation) goes
+            // two-column at 600 pt — its two ≈330 pt columns are about a compact iPhone's
+            // single-column width, so panels are not cramped — while its outer screen
+            // (466 pt) stays single. Every other device keeps the 960 pt bar (iPad
+            // landscape and the 13" in portrait get two columns; an 11" in portrait,
+            // Split View, Slide Over and every iPhone stay single).
+            let threshold: CGFloat = DeviceForm.current == .duo ? 600 : widePanelsMinimumWidth
+            let isWide = proxy.size.width >= threshold
             ScrollView {
                 Group {
                     if isWide {

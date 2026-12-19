@@ -63,6 +63,10 @@ struct ThermalView: View {
             EmptyNote(text: "Sensor names and scales differ between models, and an iPad differs from an iPhone more than most. This build was checked on an iPhone Air; what it knows about iPads comes from one iPad Pro's sensor list. Impossible readings stay in Raw data but are left out of derived temperatures; a reading that is merely wrong cannot be spotted that way — if something here looks off for your iPad, it may well be.",
                       systemImage: "exclamationmark.circle")
                 .padding(.horizontal, 4)
+        case .duo:
+            EmptyNote(text: "This build hasn't been verified on the iPhone Duo. The outline is the foldable's shape, but the sensor pins follow a recent iPhone's layout — the Duo's real internals aren't published. Impossible readings stay in Raw data but are left out of derived temperatures; a reading that is merely wrong cannot be spotted that way — if something here looks off, it may well be.",
+                      systemImage: "exclamationmark.circle")
+                .padding(.horizontal, 4)
         }
     }
 
@@ -144,7 +148,7 @@ struct ThermalView: View {
                 DeviceHeatMap(readings: zoneReadings,
                               form: form,
                               unit: unit,
-                              height: form == .tablet ? 320 : 250)
+                              height: form == .phone ? 250 : 320)
                     .frame(maxWidth: .infinity)
                 TemperatureScale(unit: unit)
                 if let hottest = snapshot.hottestSensor {
@@ -192,6 +196,8 @@ struct ThermalView: View {
             Text("The temperatures are measured; the positions are not. iOS reports sensor names and values and no coordinates at all, so each zone is drawn at a fixed spot that follows the usual layout of a recent iPhone — logic board up top behind the cameras, battery through the middle, charge IC by the port. Real layouts differ by model. Read this as a legend for the list below, not as a map of your phone.")
         case .tablet:
             Text("The temperatures are measured; the positions are not. iOS reports sensor names and values and no coordinates at all, so each zone is drawn at a fixed spot that follows the layout of an iPad Pro 11-inch — logic board down the middle between two battery cells, charge IC by the USB-C port. Other iPads are built differently. Read this as a legend for the sensor lists, not as a map of your iPad.")
+        case .duo:
+            Text("The temperatures are measured; the positions are not. iOS reports sensor names and values and no coordinates at all. The outline is the Duo's foldable shape, but the pins follow a recent iPhone's layout — the Duo's real internal layout isn't published. Read this as a legend for the list below, not as a map of your phone.")
         }
     }
 
