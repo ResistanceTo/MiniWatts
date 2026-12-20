@@ -126,7 +126,7 @@ nonisolated enum DeviceForm: Sendable {
     static let current: DeviceForm = {
         let m = PowerSnapshot.modelIdentifier
         if m.hasPrefix("iPad") { return .tablet }
-        if m == "iPhone19,4" || m == "iPhone19,5" { return .duo }   // Duo inner / outer
+        if m == "iPhone19,4" { return .duo }
         return .phone
     }()
 }
