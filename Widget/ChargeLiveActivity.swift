@@ -198,13 +198,27 @@ private struct SecondaryMetrics: View {
     }
 }
 
+/// The selected reading beside the island, in the longest form its slot has room for.
+///
+/// The slot is not the same width everywhere. A bar iPhone's island has room for
+/// "35.1W"; the iPhone Duo's is a small pill — upright on the outer screen — whose
+/// value slot is about 30 pt wide, where that string was cut to "3…". Nothing reports
+/// the width, so the forms are offered longest first and the first that fits is drawn:
+/// the unit goes first (the symbol beside it already says what is measured), then the
+/// decimal. The last form shrinks rather than truncates.
 private struct CompactMetricValue: View {
     let state: ChargeActivityContentState
 
     var body: some View {
-        Text(verbatim: shortValue(for: state.selectedMetric, state: state))
-            .font(.system(size: 14, weight: .semibold, design: .rounded))
-            .monospacedDigit()
+        let forms = compactForms(for: state.selectedMetric, state: state)
+        ViewThatFits(in: .horizontal) {
+            ForEach(forms.dropLast(), id: \.self) { Text(verbatim: $0) }
+            Text(verbatim: forms.last ?? "—")
+                .minimumScaleFactor(0.7)
+        }
+        .font(.system(size: 14, weight: .semibold, design: .rounded))
+        .monospacedDigit()
+        .lineLimit(1)
     }
 }
 
@@ -315,6 +329,23 @@ private func shortValue(
 ) -> String {
     guard let value = numericValue(for: metric, state: state) else { return "—" }
     return oneDecimal(value) + unit(for: metric)
+}
+
+/// The reading written progressively shorter, longest first: "35.1W", "35.1", "35";
+/// a temperature keeps its "°" one step longer ("38.2°", "38.2", "38°", "38"), the
+/// sign being narrow enough to stay.
+private func compactForms(
+    for metric: LiveActivityMetric,
+    state: ChargeActivityContentState
+) -> [String] {
+    guard let value = numericValue(for: metric, state: state) else { return ["—"] }
+    let precise = oneDecimal(value)
+    let rounded = value.formatted(.number.precision(.fractionLength(0)))
+    let suffix = unit(for: metric)
+    var forms = [precise + suffix, precise]
+    if metric != .chargingPower { forms.append(rounded + suffix) }
+    forms.append(rounded)
+    return forms
 }
 
 private func formattedValue(
