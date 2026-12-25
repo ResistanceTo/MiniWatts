@@ -87,10 +87,9 @@ struct BatteryTrends: View {
                 let tint = metric == .resistance ? Color.mwAccent : .mwBattery
                 Chart(data) { point in
                     // A bar's `.ratio` width is a share of its bin. Without a unit a date
-                    // has no bin, and every bar came out zero points wide.
-                    let x: PlottableValue<Date> = metric == .level
-                        ? .value(String(localized: "Day covered"), point.date, unit: .day)
-                        : .value(String(localized: "Day covered"), point.date)
+                    // has no bin, and every bar came out zero points wide. The lines use it
+                    // too, so that a chart of two days still spans both and labels each.
+                    let x: PlottableValue<Date> = .value(String(localized: "Day covered"), point.date, unit: .day)
                     if let high = point.high {
                         BarMark(x: x, yStart: .value(label, point.low), yEnd: .value(label, high),
                                 width: .ratio(0.58))
@@ -113,14 +112,11 @@ struct BatteryTrends: View {
                 }
                 .chartYScale(domain: metric == .level ? .automatic(includesZero: true, dataType: Double.self) { $0.append(100) } : .automatic(includesZero: false))
                 .chartXAxis {
-                    if metric == .level {
-                        // Automatic marks leave a single label on day bins.
-                        AxisMarks(values: .stride(by: .day, count: labelStride(from: first.date, to: last.date))) {
-                            AxisGridLine()
-                            AxisValueLabel(format: .dateTime.month(.abbreviated).day())
-                        }
-                    } else {
-                        AxisMarks(values: .automatic(desiredCount: 4))
+                    // Automatic marks leave a single label on day bins, and over two or
+                    // three days step by hours, with labels too long to fit.
+                    AxisMarks(values: .stride(by: .day, count: labelStride(from: first.date, to: last.date))) {
+                        AxisGridLine()
+                        AxisValueLabel(format: .dateTime.month(.abbreviated).day())
                     }
                 }
                 .chartXSelection(value: $cursor)
