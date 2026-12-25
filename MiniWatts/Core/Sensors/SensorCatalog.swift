@@ -72,7 +72,9 @@ nonisolated enum ThermalZone: String, CaseIterable, Identifiable {
     /// sides for that reason — see `glowPositions(on:)`.
     func position(on form: DeviceForm) -> CGPoint {
         switch form {
-        case .phone:
+        case .phone, .duo:
+            // The Duo reuses the phone layout — its real internals aren't published, and
+            // these positions are a legend either way (see the map caption).
             switch self {
             case .camera: return CGPoint(x: 0.28, y: 0.11)
             case .radio: return CGPoint(x: 0.63, y: 0.12)
@@ -118,9 +120,15 @@ nonisolated enum ThermalZone: String, CaseIterable, Identifiable {
 nonisolated enum DeviceForm: Sendable {
     case phone
     case tablet
+    case duo   // iPhone Duo — the foldable, with a wide near-square inner screen
 
     /// From the model identifier, so the simulator draws the device it simulates.
-    static let current: DeviceForm = PowerSnapshot.modelIdentifier.hasPrefix("iPad") ? .tablet : .phone
+    static let current: DeviceForm = {
+        let m = PowerSnapshot.modelIdentifier
+        if m.hasPrefix("iPad") { return .tablet }
+        if m == "iPhone19,4" { return .duo }
+        return .phone
+    }()
 }
 
 nonisolated enum SensorCatalog {
