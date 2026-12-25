@@ -12,150 +12,52 @@ nonisolated enum ChargeHoldState: String, Codable, Hashable, Sendable {
 }
 
 /// One advertised USB-PD / HVC power profile from the adapter's menu.
-nonisolated struct PDProfile: Identifiable, Hashable, Sendable {
-    nonisolated enum Kind: String, Hashable, Sendable {
+nonisolated struct PDProfile: Identifiable, Hashable {
+    /// Whether the charger holds one voltage, or lets the phone pick one in a range.
+    /// Inferred from the entry's place in the menu — see `PowerSnapshot.adapterProfiles`.
+    enum Kind: Hashable {
         case fixed
+        /// Adjustable voltage supply, up to 20 V (USB PD 3.2).
         case sprAVS
+        /// Adjustable voltage supply above 20 V.
         case eprAVS
-        case undecodedAPDO
     }
 
     let index: Int
+    /// The voltage of a fixed profile, the top of the range of an adjustable one.
     let voltageMillivolts: Int
     let currentMilliamps: Int
-    let minVoltageMillivolts: Int?
-    let kind: Kind
-
-    init(index: Int,
-         voltageMillivolts: Int,
-         currentMilliamps: Int,
-         minVoltageMillivolts: Int? = nil,
-         kind: Kind = .fixed) {
-        self.index = index
-        self.voltageMillivolts = voltageMillivolts
-        self.currentMilliamps = currentMilliamps
-        self.minVoltageMillivolts = minVoltageMillivolts
-        self.kind = kind
-    }
+    var kind: Kind = .fixed
 
     var id: Int { index }
-    var volts: Double { Double(voltageMillivolts) / 1000 }
-    var minVolts: Double? { minVoltageMillivolts.map { Double($0) / 1000 } }
-    var amps: Double { Double(currentMilliamps) / 1000 }
-    var watts: Double { isUndecoded ? 0 : volts * amps }
-
     var isAdjustable: Bool { kind != .fixed }
-    var isUndecoded: Bool { kind == .undecodedAPDO }
-    var isEPR: Bool { kind == .eprAVS || (!isUndecoded && voltageMillivolts > 20_000) }
-    var requiresHighCurrentCable: Bool { !isUndecoded && currentMilliamps > 3000 }
+    var volts: Double { Double(voltageMillivolts) / 1000 }
+    var amps: Double { Double(currentMilliamps) / 1000 }
+    var watts: Double { volts * amps }
 
-    var badge: String {
-        switch kind {
-        case .fixed: isEPR ? "EPR" : "PD"
-        case .sprAVS: "AVS"
-        case .eprAVS: "EPR AVS"
-        case .undecodedAPDO: "APDO"
-        }
-    }
-
-    var voltageLabel: String {
-        if isUndecoded { return "APDO" }
-        if let minVoltageMillivolts {
-            return "\(Self.formatRangeVolts(minVoltageMillivolts))–\(Self.formatRangeVolts(voltageMillivolts)) V"
-        }
-        switch kind {
-        case .fixed:
-            return Self.formatVolts(voltageMillivolts)
-        case .sprAVS:
-            if voltageMillivolts == 15_000 || voltageMillivolts == 20_000 {
-                return "9–\(Self.formatRangeVolts(voltageMillivolts)) V"
-            }
-            return "≤ \(Self.formatVolts(voltageMillivolts))"
-        case .eprAVS:
-            return "15–\(Self.formatRangeVolts(voltageMillivolts)) V"
-        case .undecodedAPDO:
-            return "APDO"
-        }
-    }
-
+    /// The bottom of an adjustable range comes from the USB PD standard, not from iOS,
+    /// which reports the top alone.
     var label: String {
-        if isUndecoded { return "APDO" }
-        return "\(voltageLabel) × \(String(format: "%.2f A", amps))"
-    }
-
-    var wattsLabel: String? {
-        guard !isUndecoded else { return nil }
-        return Self.formatWatts(watts)
-    }
-
-    static func formatVolts(_ millivolts: Int) -> String {
-        let volts = Double(millivolts) / 1000
-        return millivolts % 100 == 0
-            ? String(format: "%.1f V", volts)
-            : String(format: "%.2f V", volts)
-    }
-
-    private static func formatRangeVolts(_ millivolts: Int) -> String {
-        if millivolts % 1000 == 0 { return "\(millivolts / 1000)" }
-        let volts = Double(millivolts) / 1000
-        return millivolts % 100 == 0
-            ? String(format: "%.1f", volts)
-            : String(format: "%.2f", volts)
-    }
-
-    static func formatWatts(_ watts: Double) -> String {
-        abs(watts - watts.rounded()) < 0.06
-            ? String(format: "%.0f W", watts.rounded())
-            : String(format: "%.1f W", watts)
+        switch kind {
+        case .fixed: String(format: "%.1f V × %.2f A", volts, amps)
+        case .sprAVS: String(format: "9–%.0f V × %.2f A", volts, amps)
+        case .eprAVS: String(format: "15–%.0f V × %.2f A", volts, amps)
+        }
     }
 }
 
-/// The active voltage/current contract reported by the adapter.
-nonisolated struct NegotiatedContract: Hashable, Sendable {
+/// The voltage and current ceiling in force, as the adapter dictionary reports them.
+///
+/// On a fixed profile this repeats the menu entry. On an adjustable one it does not:
+/// an iPhone 18 Pro on a 9–20 V entry read 18.0 V here with 17.52 V at the port.
+nonisolated struct PDContract: Hashable {
     let voltageMillivolts: Int
     let currentMilliamps: Int
-    let profileIndex: Int?
-    let kind: PDProfile.Kind
 
     var volts: Double { Double(voltageMillivolts) / 1000 }
     var amps: Double { Double(currentMilliamps) / 1000 }
     var watts: Double { volts * amps }
-    var isAdjustable: Bool { kind != .fixed }
-
-    var label: String {
-        "\(PDProfile.formatVolts(voltageMillivolts)) × \(String(format: "%.2f A", amps))"
-    }
-
-    var wattsLabel: String {
-        PDProfile.formatWatts(watts)
-    }
-
-    var summaryLabel: String {
-        "\(label) (\(wattsLabel))"
-    }
-}
-
-/// High-level charging protocol derived from `AdapterDetails`.
-nonisolated enum ChargingProtocol: Hashable, Sendable {
-    case usbPDSprAVS
-    case usbPDEprAVS
-    case usbPDEprFixed
-    case usbPDFixed
-    case usbPDAPDO
-    case legacyUSB
-    case wireless
-    case unknown
-
-    var technicalLabel: String? {
-        switch self {
-        case .usbPDSprAVS: "USB-PD · SPR AVS"
-        case .usbPDEprAVS: "USB-PD · EPR AVS"
-        case .usbPDEprFixed: "USB-PD 3.1 · EPR Fixed"
-        case .usbPDFixed: "USB-PD · Fixed"
-        case .usbPDAPDO: "USB-PD · APDO"
-        case .legacyUSB, .wireless, .unknown: nil
-        }
-    }
+    var label: String { String(format: "%.1f V × %.2f A", volts, amps) }
 }
 
 /// Every temperature sensor that sits in one zone of the phone.
@@ -576,10 +478,14 @@ nonisolated struct PowerSnapshot: @unchecked Sendable {
     /// apart: ChargeSpeed tried "metered current pinned at half the contract" and
     /// removed it after it nearly fired on an ordinary pause at 1.5 A. The level-rate
     /// check in `PowerMonitor` is what can tell, minutes later.
+    ///
+    /// On an adjustable profile this goes by the top of its range rather than by the
+    /// voltage of the moment: the phone moves that as it charges, and the caution
+    /// would come and go with it.
     var mayReadHalfInput: Bool {
         guard Self.readsHalfAtHighPower, externalConnected, !adapterIsWireless,
-              let profile = negotiatedProfile else { return false }
-        return profile.watts > 30
+              let watts = activeProfile?.watts ?? negotiatedContract?.watts else { return false }
+        return watts > 30
     }
 
     /// The hottest live sensor in a zone. Nil when the zone is absent, or holds
@@ -728,16 +634,11 @@ nonisolated struct PowerSnapshot: @unchecked Sendable {
     /// fell from 0.76 A to 0.51 A; over USB-C the same pair reads exactly the
     /// `UsbHvcMenu` profile's MaxVoltage × MaxCurrent — 5 V × 3 A — while the phone
     /// was drawing 3.9 W.
-    var adapterCeilingWatts: Double? {
-        guard let voltage = adapterVoltageMillivolts, let current = adapterCurrentMilliamps,
-              voltage > 0, current > 0 else { return nil }
-        return Double(voltage) * Double(current) / 1_000_000
-    }
+    var adapterCeilingWatts: Double? { negotiatedContract?.watts }
 
     /// The adapter's nameplate rating: what it says it can deliver in total.
     var adapterRatedWatts: Double? {
         if let watts = int("Watts", in: adapter) { return Double(watts) }
-        if let profile = negotiatedProfile { return profile.watts }
         return adapterCeilingWatts
     }
 
@@ -766,7 +667,9 @@ nonisolated struct PowerSnapshot: @unchecked Sendable {
     /// answer that `PathResistanceMeter` deliberately refuses to give: no waiting for
     /// the current to move, at the cost of trusting the contract voltage.
     var inputVoltageDropVolts: Double? {
-        guard !isWirelessInput, let measured = usbInputVoltage, measured > 0.5,
+        // On an entry iOS lists without a voltage, whether the contract field follows
+        // the supply is not known. On an AVS entry it does, so that one is not refused.
+        guard !isWirelessInput, !isOnUnreportedProfile, let measured = usbInputVoltage, measured > 0.5,
               let contract = adapterVoltageMillivolts, contract > 0 else { return nil }
         return Double(contract) / 1000 - measured
     }
@@ -804,225 +707,138 @@ nonisolated struct PowerSnapshot: @unchecked Sendable {
     /// the path rather than the supply. Measured on an iPhone 17 through a
     /// non-original cable into a Mac's USB-C port: a 5.00 V contract reading 4.23 V
     /// at the port — 15% down — while the phone drew 0.95 A of the 3 A on offer,
-    /// with the battery at 65% and 35 °C. Skipped when an adjustable supply (AVS /
-    /// APDO) is active, because dynamic voltage stepping can momentarily diverge
-    /// from the last reported `AdapterVoltage` step. The caller still has to rule
-    /// out heat and a nearly-full battery; neither is the snapshot's to know.
+    /// with the battery at 65% and 35 °C. The caller still has to rule out heat and
+    /// a nearly-full battery; neither is the snapshot's to know.
+    ///
+    /// Never on an adjustable profile. There the phone lowers the voltage on purpose,
+    /// and a contract field one step behind the port would read as a collapse.
     var isInputSagging: Bool {
-        guard !isAVSActive,
-              let drop = inputVoltageDropVolts, drop > 0,
+        guard activeProfile?.isAdjustable != true, let drop = inputVoltageDropVolts, drop > 0,
               let contract = adapterVoltageMillivolts, contract > 0,
               let utilisation = inputCurrentUtilisation else { return false }
         return drop / (Double(contract) / 1000) >= 0.05 && utilisation < 0.6
     }
 
-    /// Every profile the adapter advertised in its PD menu.
-    ///
-    /// USB-PD Source_Capabilities lists Fixed PDOs first in strictly ascending
-    /// voltage order (e.g. 5, 9, 12, 15, 20 V), followed by Augmented PDOs (SPR AVS,
-    /// EPR AVS, or PPS). iOS 27 decodes SPR AVS into `UsbHvcMenu` using the ceiling
-    /// `MaxVoltage` (e.g. 15000 or 20000 mV) and `MaxCurrent`, while PPS APDOs remain
-    /// `65535 × 65535` placeholders (`0xFFFF`). Sorting by `Index` first preserves the
-    /// protocol order so an AVS entry at `<= highestFixedVoltage` is distinguished from
-    /// Fixed PDOs (including high-current fixed profiles such as 20 V × 3.25 A).
-    var adapterProfiles: [PDProfile] {
+    /// The adapter's PD menu in the charger's own order, unedited.
+    private var adapterMenu: [(index: Int, millivolts: Int, milliamps: Int)] {
         guard let menu = adapter?["UsbHvcMenu"] as? [[String: Any]] else { return [] }
-
-        struct RawEntry {
-            let index: Int
-            let maxVoltage: Int
-            let maxCurrent: Int
-            let minVoltage: Int?
-        }
-
-        var entries: [RawEntry] = []
-        entries.reserveCapacity(menu.count)
-        for (offset, entry) in menu.enumerated() {
+        return menu.enumerated().compactMap { offset, entry in
             guard let voltage = int("MaxVoltage", in: entry),
-                  let current = int("MaxCurrent", in: entry) else { continue }
-            entries.append(RawEntry(
-                index: int("Index", in: entry) ?? offset,
-                maxVoltage: voltage,
-                maxCurrent: current,
-                minVoltage: int("MinVoltage", in: entry)
-            ))
+                  let current = int("MaxCurrent", in: entry) else { return nil }
+            return (int("Index", in: entry) ?? offset, voltage, current)
         }
-        entries.sort { $0.index < $1.index }
+        .sorted { $0.index < $1.index }
+    }
 
-        let activeIndex = int("UsbHvcHvcIndex", in: adapter)
-        let contractVoltage = adapterVoltageMillivolts
-        var highestFixedVoltage = 0
-        var sawAdjustable = false
-        var classified: [PDProfile] = []
-        classified.reserveCapacity(entries.count)
-
-        for entry in entries {
-            if entry.maxVoltage == 0xFFFF || entry.maxCurrent == 0xFFFF {
-                sawAdjustable = true
-                classified.append(PDProfile(
-                    index: entry.index,
-                    voltageMillivolts: 0,
-                    currentMilliamps: 0,
-                    kind: .undecodedAPDO
-                ))
+    /// Every profile the adapter advertised with a voltage and a current.
+    ///
+    /// iOS lists an adjustable supply (AVS) by the top of its range, so it looks like
+    /// one more fixed profile: an iPhone 18 Pro listed 5, 9, 12, 15 and 20 V, then a
+    /// second 20 V, and was running that one at 18 V (PR #38). Nothing marks it. What
+    /// gives it away is the order USB PD prescribes:
+    ///
+    /// - Up to 20 V, fixed profiles come first, rising, one per voltage. A 15 or 20 V
+    ///   entry that does not rise, or that follows an adjustable one, is an SPR AVS —
+    ///   those two are the only tops the standard gives it.
+    /// - Above 20 V the list starts over, fixed profiles first again. So a 28 V entry
+    ///   after an adjustable one is still fixed; only a repeat is an EPR AVS. No menu
+    ///   with an entry above 20 V has been seen on iOS, so this half is the standard's
+    ///   word alone.
+    ///
+    /// The voltage of the moment is deliberately not used. It would find nothing the
+    /// order misses, and an index that changes one tick before the voltage would turn
+    /// a fixed profile into an adjustable one for that tick.
+    var adapterProfiles: [PDProfile] {
+        var highestFixed = 0
+        var pastFixed = false
+        var profiles: [PDProfile] = []
+        for entry in adapterMenu {
+            // All bits set is a placeholder: see `adapterUnreportedProfileIndices`.
+            // Drawn as numbers it read "65.5 V × 65.53 A, 4295 W".
+            if entry.millivolts == 0xFFFF || entry.milliamps == 0xFFFF {
+                pastFixed = true
                 continue
             }
+            guard entry.millivolts > 0, entry.milliamps > 0 else { continue }
 
-            guard entry.maxVoltage > 0, entry.maxCurrent > 0 else { continue }
-
-            let adjustableKind: PDProfile.Kind = entry.maxVoltage > 20_000 ? .eprAVS : .sprAVS
-            if let minV = entry.minVoltage, minV > 0, minV < entry.maxVoltage {
-                sawAdjustable = true
-                classified.append(PDProfile(
-                    index: entry.index,
-                    voltageMillivolts: entry.maxVoltage,
-                    currentMilliamps: entry.maxCurrent,
-                    minVoltageMillivolts: minV,
-                    kind: adjustableKind
-                ))
-            } else if sawAdjustable || entry.maxVoltage <= highestFixedVoltage {
-                sawAdjustable = true
-                classified.append(PDProfile(
-                    index: entry.index,
-                    voltageMillivolts: entry.maxVoltage,
-                    currentMilliamps: entry.maxCurrent,
-                    kind: adjustableKind
-                ))
-            } else if activeIndex == entry.index,
-                      let contractV = contractVoltage,
-                      contractV >= 9_000,
-                      contractV < entry.maxVoltage {
-                // Covers AVS-only menus without a preceding Fixed PDO at that ceiling
-                // (for example, an adapter advertising 9–15 V / 15–20 V AVS directly).
-                sawAdjustable = true
-                classified.append(PDProfile(
-                    index: entry.index,
-                    voltageMillivolts: entry.maxVoltage,
-                    currentMilliamps: entry.maxCurrent,
-                    kind: adjustableKind
-                ))
+            let rises = entry.millivolts > highestFixed
+            let kind: PDProfile.Kind
+            if entry.millivolts > 20_000 {
+                kind = rises ? .fixed : .eprAVS
+            } else if pastFixed || !rises, entry.millivolts == 15_000 || entry.millivolts == 20_000 {
+                kind = .sprAVS
+                pastFixed = true
             } else {
-                highestFixedVoltage = entry.maxVoltage
-                classified.append(PDProfile(
-                    index: entry.index,
-                    voltageMillivolts: entry.maxVoltage,
-                    currentMilliamps: entry.maxCurrent,
-                    kind: .fixed
-                ))
+                kind = .fixed
             }
+            if kind == .fixed { highestFixed = max(highestFixed, entry.millivolts) }
+            profiles.append(PDProfile(index: entry.index,
+                                      voltageMillivolts: entry.millivolts,
+                                      currentMilliamps: entry.milliamps,
+                                      kind: kind))
         }
-
-        return classified.sorted { left, right in
-            let leftRank = left.isUndecoded ? 2 : (left.isAdjustable ? 1 : 0)
-            let rightRank = right.isUndecoded ? 2 : (right.isAdjustable ? 1 : 0)
-            if leftRank != rightRank { return leftRank < rightRank }
-            if left.voltageMillivolts != right.voltageMillivolts {
-                return left.voltageMillivolts < right.voltageMillivolts
-            }
-            if left.currentMilliamps != right.currentMilliamps {
-                return left.currentMilliamps < right.currentMilliamps
-            }
-            return left.index < right.index
+        return profiles.sorted {
+            ($0.voltageMillivolts, $0.isAdjustable ? 1 : 0, $0.index)
+                < ($1.voltageMillivolts, $1.isAdjustable ? 1 : 0, $1.index)
         }
     }
 
-    /// The menu entry matching `UsbHvcHvcIndex`, if any.
-    var selectedProfile: PDProfile? {
-        guard let active = int("UsbHvcHvcIndex", in: adapter) else { return nil }
+    /// The menu entries iOS lists as 65535 mV × 65535 mA, by index.
+    ///
+    /// Most likely adjustable supplies, and most likely PPS: an iPhone 18 Pro lists an
+    /// AVS with its top voltage instead (PR #38). That is inferred, not read. The menu's two keys can only describe a fixed
+    /// profile, one voltage and one current, and an adjustable one is a range. Both
+    /// iPhone 18 Pro Max dumps in #16 came from a 45 W charger that listed its five
+    /// fixed profiles and then two of these; USB PD always puts adjustable supplies
+    /// after the fixed ones. Which kind each is, and its range, iOS does not say.
+    var adapterUnreportedProfileIndices: [Int] {
+        adapterMenu.filter { $0.millivolts == 0xFFFF || $0.milliamps == 0xFFFF }.map(\.index)
+    }
+
+    /// True when the phone's active profile is one of `adapterUnreportedProfileIndices`.
+    ///
+    /// No dump has been taken in that state, so nothing is known about what the rest
+    /// of the adapter dictionary says then — whether `AdapterVoltage` follows the
+    /// voltage the phone asks for, or stays put. On an adjustable supply the phone
+    /// sets the voltage as it charges, so the cable figures, which need either a
+    /// fixed contract voltage or a supply that holds still, are withheld.
+    var isOnUnreportedProfile: Bool {
+        guard let active = negotiatedProfileIndex else { return false }
+        return adapterUnreportedProfileIndices.contains(active)
+    }
+
+    /// The menu index the phone is using, as the adapter dictionary reports it.
+    var negotiatedProfileIndex: Int? { int("UsbHvcHvcIndex", in: adapter) }
+
+    /// The menu entry in use. Nil when the active one is listed without a voltage.
+    var activeProfile: PDProfile? {
+        guard let active = negotiatedProfileIndex else { return nil }
         return adapterProfiles.first { $0.index == active }
     }
 
-    private var isPDAdapter: Bool {
-        if adapterIsWireless { return false }
-        let profiles = adapterProfiles
-        if profiles.count > 1 { return true }
-        if profiles.contains(where: { $0.isAdjustable || $0.voltageMillivolts > 5_000 }) { return true }
-        return (adapter?["Description"] as? String)?.localizedCaseInsensitiveContains("pd") == true
-    }
-
-    /// Standard USB-PD fixed voltages in millivolts (SPR + EPR).
-    private static let standardFixedVoltagesMillivolts: Set<Int> = [
-        5_000, 9_000, 12_000, 15_000, 20_000, 28_000, 36_000, 48_000
-    ]
-
-    /// The active negotiated voltage/current contract, preferring live `AdapterVoltage`
-    /// and `Current` (e.g. 18.0 V × 3.00 A during SPR AVS) over the menu ceiling.
-    var negotiatedContract: NegotiatedContract? {
-        let selected = selectedProfile
+    /// The voltage and current agreed on. The adapter's own fields come before the
+    /// menu, which for an adjustable profile only has the top of the range.
+    var negotiatedContract: PDContract? {
         if let voltage = adapterVoltageMillivolts, let current = adapterCurrentMilliamps,
            voltage > 0, current > 0 {
-            var kind = selected?.kind ?? .fixed
-            if kind == .fixed, isPDAdapter, voltage >= 9_000,
-               !Self.standardFixedVoltagesMillivolts.contains(voltage) {
-                kind = voltage > 20_000 ? .eprAVS : .sprAVS
-            }
-            return NegotiatedContract(
-                voltageMillivolts: voltage,
-                currentMilliamps: current,
-                profileIndex: selected?.index,
-                kind: kind
-            )
+            return PDContract(voltageMillivolts: voltage, currentMilliamps: current)
         }
-        if let selected, !selected.isUndecoded {
-            return NegotiatedContract(
-                voltageMillivolts: selected.voltageMillivolts,
-                currentMilliamps: selected.currentMilliamps,
-                profileIndex: selected.index,
-                kind: selected.kind
-            )
+        return activeProfile.map {
+            PDContract(voltageMillivolts: $0.voltageMillivolts, currentMilliamps: $0.currentMilliamps)
         }
-        return nil
     }
 
-    /// The active contract expressed as a `PDProfile` for consumers such as
-    /// `adapterRatedWatts` and `mayReadHalfInput`.
-    var negotiatedProfile: PDProfile? {
-        guard let contract = negotiatedContract else { return nil }
-        return PDProfile(
-            index: contract.profileIndex ?? -1,
-            voltageMillivolts: contract.voltageMillivolts,
-            currentMilliamps: contract.currentMilliamps,
-            kind: contract.kind
-        )
-    }
-
-    var chargingProtocol: ChargingProtocol {
-        if adapterIsWireless { return .wireless }
-        guard externalConnected else { return .unknown }
-        if isPDAdapter {
-            let activeKind = negotiatedContract?.kind ?? selectedProfile?.kind ?? .fixed
-            switch activeKind {
-            case .sprAVS: return .usbPDSprAVS
-            case .eprAVS: return .usbPDEprAVS
-            case .undecodedAPDO: return .usbPDAPDO
-            case .fixed:
-                let volts = negotiatedContract?.voltageMillivolts ?? selectedProfile?.voltageMillivolts ?? 0
-                return volts > 20_000 ? .usbPDEprFixed : .usbPDFixed
-            }
-        }
-        return adapter != nil ? .legacyUSB : .unknown
-    }
-
-    var adapterSupportsAVS: Bool {
-        adapterProfiles.contains { $0.kind == .sprAVS || $0.kind == .eprAVS }
-    }
-
-    var adapterHasUndecodedAPDO: Bool {
-        adapterProfiles.contains { $0.isUndecoded }
-    }
-
-    var isAVSActive: Bool {
-        chargingProtocol == .usbPDSprAVS || chargingProtocol == .usbPDEprAVS || chargingProtocol == .usbPDAPDO
-    }
-
-    var hasHighCurrentFixedProfile: Bool {
-        adapterProfiles.contains { $0.kind == .fixed && $0.requiresHighCurrentCable }
-    }
-
-    var hasThreeAmpCappedHighVoltageFixed: Bool {
-        adapterProfiles.contains {
-            $0.kind == .fixed && $0.voltageMillivolts >= 20_000 && $0.currentMilliamps == 3_000
-        }
+    /// Whether a wired adapter negotiated over USB Power Delivery. Nil when there is no
+    /// wired adapter, or nothing that says.
+    ///
+    /// Every PD charger in the dumps so far is described as "pd charger", an iPhone 11
+    /// on a USB-A one as "usb charger" — with a one-line menu of its own, so having a
+    /// menu settles nothing.
+    var usesPowerDelivery: Bool? {
+        guard externalConnected, !adapterIsWireless, let adapter else { return nil }
+        let description = (adapter["Description"] as? String)?.lowercased() ?? ""
+        if description.hasPrefix("pd") || adapterMenu.count > 1 { return true }
+        return description.hasPrefix("usb") ? false : nil
     }
 
     /// How much of the adapter's rating is actually being used, 0…1.

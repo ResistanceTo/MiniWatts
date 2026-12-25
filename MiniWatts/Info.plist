@@ -5,12 +5,48 @@
 	<!-- Picture in Picture is built on the media playback stack and will not start
 	     without this. MiniWatts plays no audio: the floating meter is a video
 	     surface it paints once a second, and its audio session mixes with others
-	     so whatever is already playing keeps playing. Every other Info.plist key
-	     still comes from GENERATE_INFOPLIST_FILE and the INFOPLIST_KEY_* settings;
-	     this file exists only because UIBackgroundModes has no build setting. -->
+	     so whatever is already playing keeps playing. -->
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+	</array>
+	<!-- Opening an analytics log with MiniWatts. Like the key above, these two have no
+	     build setting; everything that has one is an INFOPLIST_KEY_* setting. -->
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Analytics log</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>org.zhaohe.miniwatts.analytics-log</string>
+				<string>public.json</string>
+				<string>public.plain-text</string>
+			</array>
+		</dict>
+	</array>
+	<key>UTImportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.zhaohe.miniwatts.analytics-log</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>ips</string>
+					<string>synced</string>
+				</array>
+			</dict>
+		</dict>
 	</array>
 </dict>
 </plist>

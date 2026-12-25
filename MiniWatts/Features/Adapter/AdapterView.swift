@@ -116,75 +116,61 @@ struct AdapterView: View {
                 DetailRow(label: "Model", value: snapshot.adapterModel)
                 DetailRow(label: "Serial", value: snapshot.adapterSerial)
                 DetailRow(label: "Source", value: snapshot.adapterSource)
-                DetailRow(label: "Protocol", value: protocolDisplayName)
+                DetailRow(label: "Protocol", value: protocolName)
                 DetailRow(label: "Power tier", value: snapshot.adapterPowerTier.map(String.init))
-                DetailRow(label: "Negotiated max", value: snapshot.negotiatedContract?.summaryLabel)
-                DetailRow(label: "Selected profile", value: selectedProfileValue)
+                DetailRow(label: "Negotiated max", value: snapshot.negotiatedContract?.label)
                 DetailRow(label: "Transport", value: DetailRow.transportName(wireless: snapshot.adapterIsWireless))
             }
         }
     }
 
-    private var protocolDisplayName: String? {
-        if let technical = snapshot.chargingProtocol.technicalLabel { return technical }
-        switch snapshot.chargingProtocol {
-        case .legacyUSB: return String(localized: "Legacy USB")
-        case .wireless: return String(localized: "Wireless")
-        default: return nil
+    /// Separate `String(localized:)` calls for the reason `DetailRow.transportName` gives.
+    private var protocolName: String? {
+        guard let usesPowerDelivery = snapshot.usesPowerDelivery else { return nil }
+        guard usesPowerDelivery else { return String(localized: "USB without PD") }
+        if snapshot.isOnUnreportedProfile { return String(localized: "USB-PD, adjustable") }
+        switch snapshot.activeProfile?.kind {
+        case .fixed: return String(localized: "USB-PD, fixed voltage")
+        case .sprAVS: return String(localized: "USB-PD, adjustable (SPR AVS)")
+        case .eprAVS: return String(localized: "USB-PD, adjustable (EPR AVS)")
+        case nil: return "USB-PD"
         }
-    }
-
-    private var selectedProfileValue: String? {
-        guard let selected = snapshot.selectedProfile else { return nil }
-        let differsFromContract = snapshot.negotiatedContract.map {
-            selected.voltageMillivolts != $0.voltageMillivolts || selected.currentMilliamps != $0.currentMilliamps
-        } ?? false
-        guard selected.isAdjustable || differsFromContract else { return nil }
-        if selected.isUndecoded {
-            return String(localized: "Adjustable profile (APDO)")
-        }
-        if let maxWatts = selected.wattsLabel {
-            return "\(selected.badge) · \(selected.label) (\(maxWatts))"
-        }
-        return "\(selected.badge) · \(selected.label)"
     }
 
     // MARK: Profiles
 
     private var profilesPanel: some View {
-        Panel("Advertised profiles", systemImage: "list.bullet.rectangle",
-              trailing: snapshot.adapterProfiles.isEmpty ? nil : Text(verbatim: "\(snapshot.adapterProfiles.count)")) {
-            if snapshot.adapterProfiles.isEmpty {
+        let unreported = snapshot.adapterUnreportedProfileIndices
+        let count = snapshot.adapterProfiles.count + unreported.count
+        return Panel("Advertised profiles", systemImage: "list.bullet.rectangle",
+                     trailing: count == 0 ? nil : Text(verbatim: "\(count)")) {
+            if count == 0 {
                 EmptyNote(text: "This adapter published no PD profile menu. Legacy USB-A chargers and some wireless pads report only a single voltage and current.")
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(snapshot.adapterProfiles) { profile in
-                        let isActive = profile.index == snapshot.selectedProfile?.index
+                        let isActive = profile.index == snapshot.negotiatedProfileIndex
                         ProfileRow(profile: profile,
                                    isActive: isActive,
-                                   activeContract: isActive ? snapshot.negotiatedContract : nil)
+                                   contract: isActive ? snapshot.negotiatedContract : nil)
                     }
-
-                    if snapshot.adapterSupportsAVS {
-                        Text("iOS reports AVS slots in UsbHvcMenu by ceiling voltage and current; MiniWatts identifies AVS from the USB-PD profile order and negotiated voltage.")
-                            .font(.caption2)
+                    if snapshot.adapterProfiles.contains(where: \.isAdjustable) {
+                        Text("iOS lists the AVS profile like a fixed one, by its highest voltage alone. USB PD puts adjustable supplies after the fixed ones and never offers the same fixed voltage twice, so its place in the list is what gives it away. The bottom of the range is the standard's figure.")
+                            .font(.caption)
                             .foregroundStyle(Color.mwMuted)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.top, 2)
                     }
-
-                    if snapshot.adapterHasUndecodedAPDO {
-                        Text("Undecoded APDO slots (65535) are adjustable profiles such as PPS whose range iOS does not expose.")
-                            .font(.caption2)
-                            .foregroundStyle(Color.mwMuted)
-                            .fixedSize(horizontal: false, vertical: true)
+                    ForEach(unreported, id: \.self) { index in
+                        UnreportedProfileRow(isActive: snapshot.isOnUnreportedProfile
+                                                 && snapshot.negotiatedProfileIndex == index)
                     }
-
-                    if snapshot.hasThreeAmpCappedHighVoltageFixed && !snapshot.hasHighCurrentFixedProfile {
-                        Text("Fixed profiles above 3.00 A (such as 20 V × 3.25 A) require a 5 A E-Marker cable; without one the charger caps them to 3.00 A.")
-                            .font(.caption2)
+                    if !unreported.isEmpty {
+                        Text("iOS lists these with no voltage or current. A fixed profile always has both, and USB PD puts adjustable supplies — PPS, and AVS on newer chargers — after every fixed one, so that is most likely what they are. Which kind, and over what range, iOS does not say.")
+                            .font(.caption)
                             .foregroundStyle(Color.mwMuted)
                             .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 2)
                     }
                 }
             }
@@ -256,7 +242,13 @@ struct AdapterView: View {
     private var connectionPanel: some View {
         Panel("Cable and connection", systemImage: "cable.connector.horizontal",
               trailing: monitor.pathResistance.map { Text("\($0.sampleCount) samples") }) {
-            if let resistance {
+            if snapshot.isOnUnreportedProfile {
+                // Ahead of a resistance left over from a fixed profile earlier in the
+                // same connection: the drop and the share of current next to it would
+                // be measured against a contract that no longer holds.
+                EmptyNote(text: "The charger is on an adjustable profile. The phone sets the voltage as it charges, so there is no fixed contract to measure the drop from and no steady supply to fit a line to. The figures come back on a fixed profile.",
+                          systemImage: "slider.horizontal.3")
+            } else if let resistance {
                 VStack(alignment: .leading, spacing: 12) {
                     if isSagging { sagBanner }
                     HStack(alignment: .top, spacing: 10) {
@@ -408,55 +400,69 @@ private struct RailRow: Identifiable {
 struct ProfileRow: View {
     let profile: PDProfile
     let isActive: Bool
-    let activeContract: NegotiatedContract?
-
-    init(profile: PDProfile, isActive: Bool, activeContract: NegotiatedContract? = nil) {
-        self.profile = profile
-        self.isActive = isActive
-        self.activeContract = activeContract
-    }
-
-    private var badgeTint: Color {
-        switch profile.kind {
-        case .sprAVS, .eprAVS: .mwAccent
-        case .fixed, .undecodedAPDO: .mwMuted
-        }
-    }
+    /// What was agreed on, when this is the active profile. Shown on an adjustable one,
+    /// where it is not the figure in the menu.
+    var contract: PDContract?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
                 Image(systemName: isActive ? "largecircle.fill.circle" : "circle")
                     .font(.system(size: 13))
                     .foregroundStyle(isActive ? Color.mwAccent : Color.mwMuted.opacity(0.5))
-                if profile.isUndecoded {
-                    Text("Adjustable profile (APDO)")
-                        .font(.system(size: 13, weight: isActive ? .semibold : .regular))
-                } else {
-                    Text(verbatim: profile.label)
-                        .mwMono(size: 13, weight: isActive ? .semibold : .regular)
-                }
-                Text(verbatim: profile.badge)
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .foregroundStyle(badgeTint)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(
-                        Capsule()
-                            .fill(badgeTint.opacity(0.15))
-                    )
-                Spacer(minLength: 8)
-                Text(verbatim: profile.wattsLabel ?? "—")
+                Text(verbatim: profile.label)
+                    .mwMono(size: 13, weight: isActive ? .semibold : .regular)
+                Spacer()
+                Text(verbatim: Self.watts(profile.watts))
                     .mwReadout(size: 14, weight: .semibold)
                     .foregroundStyle(isActive ? Color.mwAccent : Color.mwMuted)
             }
-
-            if isActive, profile.isAdjustable, let contract = activeContract {
-                Text("Operating at \(contract.label) · \(contract.wattsLabel)")
-                    .font(.caption2)
-                    .foregroundStyle(Color.mwAccent)
-                    .padding(.leading, 21)
+            if profile.isAdjustable {
+                HStack(spacing: 6) {
+                    Pill(text: Text(verbatim: profile.kind == .eprAVS ? "EPR AVS" : "SPR AVS"), tint: .mwAccent)
+                    Pill(text: Text("inferred"), systemImage: "questionmark.circle", tint: .mwLoss)
+                }
+                .padding(.leading, 23)
+                if let contract {
+                    Text("Now at \(contract.label) · \(Self.watts(contract.watts))")
+                        .font(.caption)
+                        .foregroundStyle(Color.mwAccent)
+                        .padding(.leading, 23)
+                }
             }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(isActive ? Color.mwAccent.opacity(0.12) : Color.mwMuted.opacity(0.06))
+        )
+    }
+}
+
+extension ProfileRow {
+    /// Whole watts where they are whole: 15 V × 3.50 A is 52.5 W, not 52.
+    static func watts(_ value: Double) -> String {
+        String(format: abs(value - value.rounded()) < 0.05 ? "%.0f W" : "%.1f W", value)
+    }
+}
+
+/// A menu entry iOS reports with no voltage or current. See
+/// `PowerSnapshot.adapterUnreportedProfileIndices` for why it reads as an adjustable
+/// supply, and why that is marked inferred.
+struct UnreportedProfileRow: View {
+    let isActive: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: isActive ? "largecircle.fill.circle" : "circle.dashed")
+                .font(.system(size: 13))
+                .foregroundStyle(isActive ? Color.mwAccent : Color.mwMuted.opacity(0.5))
+            Text("Adjustable · range not reported")
+                .font(.system(size: 13, weight: isActive ? .semibold : .regular))
+                .foregroundStyle(isActive ? Color.primary : Color.mwMuted)
+            Spacer(minLength: 6)
+            Pill(text: Text("inferred"), systemImage: "questionmark.circle", tint: .mwLoss)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)

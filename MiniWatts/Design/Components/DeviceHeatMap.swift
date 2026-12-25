@@ -18,11 +18,30 @@ struct DeviceHeatMap: View {
     var height: CGFloat = 250
 
     /// An iPhone body is about half as wide as it is tall; an iPad Pro 11-inch,
-    /// 177.5 × 249.7 mm, a little under three quarters.
-    private var width: CGFloat { height * (form == .phone ? 0.49 : 0.71) }
-    private var cornerRadius: CGFloat { width * (form == .phone ? 0.16 : 0.075) }
-    /// Sized to the narrower side, so a zone on an iPad does not swallow its neighbours.
-    private var glowDiameter: CGFloat { width * (form == .phone ? 0.85 : 0.6) }
+    /// 177.5 × 249.7 mm, a little under three quarters; the Duo unfolds to a wide
+    /// near-square slab.
+    private var width: CGFloat {
+        switch form {
+        case .phone: return height * 0.49
+        case .tablet: return height * 0.71
+        case .duo: return height * 0.92
+        }
+    }
+    private var cornerRadius: CGFloat {
+        switch form {
+        case .phone: return width * 0.16
+        case .tablet: return width * 0.075
+        case .duo: return width * 0.10
+        }
+    }
+    /// Sized to the narrower side, so a zone on a wide body does not swallow its neighbours.
+    private var glowDiameter: CGFloat {
+        switch form {
+        case .phone: return width * 0.85
+        case .tablet: return width * 0.6
+        case .duo: return width * 0.6
+        }
+    }
 
     var body: some View {
         ZStack {
@@ -108,6 +127,17 @@ struct DeviceHeatMap: View {
                 .fill(Color.mwMuted.opacity(0.45))
                 .frame(width: width * 0.1, height: 3)
                 .position(x: width / 2, y: height - width * 0.0225)
+        case .duo:
+            // The fold crease down the middle is what makes the outline read as the Duo,
+            // plus the Dynamic Island up top.
+            Rectangle()
+                .fill(Color.mwCardStroke.opacity(0.55))
+                .frame(width: 1, height: height * 0.88)
+                .position(x: width / 2, y: height / 2)
+            Capsule()
+                .fill(Color.mwCanvas)
+                .frame(width: width * 0.2, height: height * 0.028)
+                .position(x: width / 2, y: height * 0.05)
         }
     }
 }

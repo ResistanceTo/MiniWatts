@@ -232,9 +232,37 @@ current into the cell fell from 0.76 A to 0.51 A; over USB-C the same pair equal
 `UsbHvcMenu` profile's `MaxVoltage` × `MaxCurrent` exactly (5 V × 3 A) while the phone
 drew 3.9 W. Use it for the rating, never for live draw.
 
-**A `UsbHvcMenu` entry of 65535 mV × 65535 mA is a placeholder, not a profile.** An
-iPhone 18 Pro Max listed one as its seventh entry; `adapterProfiles` drops it. What it
-stands for is not known.
+**An AVS profile is listed like a fixed one, by its top voltage.** An iPhone 18 Pro on an
+SPR AVS charger (PR #38) listed 5, 9, 12, 15 and 20 V and then a second `20000 × 3000`,
+with `UsbHvcHvcIndex` on that last one, `AdapterVoltage` 18000, `Current` 3000 and 17.52 V
+at the port. Nothing in the entry marks it, so `adapterProfiles` goes by the order USB PD
+prescribes — fixed first, rising, one per voltage — and the page marks the result inferred.
+Checked by users on an 18 Pro and an iPhone Duo; a 17 Pro, which has no AVS, stays on a
+fixed profile. Three things follow:
+
+- `AdapterVoltage` tracks an AVS supply, so `negotiatedContract` takes the adapter's own
+  fields before the menu. The two agree on every fixed PD profile in the dumps. The cable
+  figures work on AVS: the drop is taken from the voltage in force, and each step starts a
+  new fit. `isInputSagging` stays false there, and `mayReadHalfInput` goes by the top of
+  the range so the caution does not come and go as the voltage moves.
+- The voltage of the moment is not used to *recognise* AVS: an index that changes a tick
+  before the voltage would turn a fixed profile into an adjustable one.
+- Above 20 V the order starts over, so a 28 V entry after an adjustable one is still
+  fixed. That part is the standard's word alone; no iOS menu above 20 V has been seen.
+
+`Tests/PDProfileTests.swift` holds the menus from the issues; its second line is how to run it.
+
+**A `UsbHvcMenu` entry of 65535 mV × 65535 mA is not a fixed profile — most likely an
+adjustable one, and most likely PPS, inferred.** An iPhone 18 Pro Max on a 45 W charger
+listed five fixed profiles and then two of these (#16). The menu has only `MaxVoltage` and
+`MaxCurrent`, which cannot describe a range, and USB PD always puts adjustable supplies
+after the fixed ones. `adapterProfiles` keeps them out;
+`adapterUnreportedProfileIndices` lists them, and the Adapter page shows them as
+"Adjustable · range not reported", marked inferred. When `UsbHvcHvcIndex` points at one
+(`isOnUnreportedProfile`), the cable figures refuse — neither the single-sample drop nor
+the fit holds on a supply whose voltage the phone moves unseen — and Raw data says so. No
+dump has been taken in that state, so what `AdapterVoltage` reads then, and whether the
+phone ever selects one, is not known.
 
 **No discharge-current sensor exists.** Discharge power comes from the %-rate estimate
 against a pack energy the user sets in Settings. Until they do, `PowerMonitor.modelRating`
@@ -592,11 +620,12 @@ that, which is why `Backdrop`'s `.animation(_:value: glow)` restarted an 0.8 s
 full-screen `plusLighter` animation every second on the Thermal tab for a temperature
 that had not moved. Every palette entry is now a `static let`; keep it that way.
 
-`MiniWatts/Info.plist` holds **one key**, `UIBackgroundModes`, and should hold no
-more: everything else in the bundle comes from `GENERATE_INFOPLIST_FILE` plus the
+`MiniWatts/Info.plist` holds **only keys that have no build setting**: `UIBackgroundModes`,
+without which Picture in Picture will not start, and `CFBundleDocumentTypes` with
+`UTImportedTypeDeclarations`, which are what offer MiniWatts for an analytics log.
+Everything else in the bundle comes from `GENERATE_INFOPLIST_FILE` plus the
 `INFOPLIST_KEY_*` settings, which are merged with the file. Put new keys in
-`INFOPLIST_KEY_*`. `UIBackgroundModes` is there because it has no build setting —
-Xcode's own spec defines none — and Picture in Picture will not start without it.
+`INFOPLIST_KEY_*`.
 The file had been deleted once before, when its only key was
 `CADisableMinimumFrameDurationOnPhone` (120 Hz for data that changes once a second),
 and Xcode dropped the `INFOPLIST_FILE` setting along with it. Note that the app
@@ -788,6 +817,8 @@ faked level rising 1 % per 15 s. Not on a device.
   inside the hole.
 - **An unreadable history file is moved aside**, to `charge-sessions.corrupt-<time>.json`,
   and Raw data says so. Moved, not copied, or every launch sets aside another one.
+  The battery archive does the same (`battery-archive.corrupt-<time>.json`, said on its
+  page), but only when the file was read and cannot be decoded.
 - A build older than v1.5.0 cannot read a v1.5.0 history file (optional samples), and
   would overwrite it. Nothing to do about that from here; it only bites on a downgrade.
 

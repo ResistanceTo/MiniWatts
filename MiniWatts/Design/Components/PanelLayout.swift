@@ -35,13 +35,25 @@ let widePanelsMinimumWidth: CGFloat = 960
 /// so a page that `TabPage` has just rebuilt starts in the right number of columns.
 struct PanelScroll<Content: View>: View {
     var layout: PanelLayout = .panels
+    /// Shown above the panels, across both columns, and scrolled with them. A control
+    /// placed above the scroll view instead cuts it off from the navigation bar: the
+    /// large title then never collapses.
+    var header: AnyView?
     @ViewBuilder var content: () -> Content
 
     var body: some View {
         GeometryReader { proxy in
-            let isWide = proxy.size.width >= widePanelsMinimumWidth
+            // The iPhone Duo's inner screen (≈670 pt wide in either orientation) goes
+            // two-column at 600 pt — its two ≈330 pt columns are about a compact iPhone's
+            // single-column width, so panels are not cramped — while its outer screen
+            // (466 pt) stays single. Every other device keeps the 960 pt bar (iPad
+            // landscape and the 13" in portrait get two columns; an 11" in portrait,
+            // Split View, Slide Over and every iPhone stay single).
+            let threshold: CGFloat = DeviceForm.current == .duo ? 600 : widePanelsMinimumWidth
+            let isWide = proxy.size.width >= threshold
             ScrollView {
-                Group {
+                VStack(spacing: 14) {
+                    header
                     if isWide {
                         switch layout {
                         case .panels:
