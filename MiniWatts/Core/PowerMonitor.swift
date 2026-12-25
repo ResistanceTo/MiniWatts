@@ -151,6 +151,15 @@ final class PowerMonitor {
     // MARK: Private
 
     private static let nominalCellVoltage = 3.87
+
+    /// Offer, never automatically apply, a single-cell estimate. A tablet's
+    /// cell configuration is unknown and its pack voltage may be different.
+    static func suggestedEnergy(from day: BatteryDay) -> Double? {
+        guard PowerSnapshot.modelIdentifier.hasPrefix("iPhone"), let capacity = day.capacity else { return nil }
+        let wattHours = capacity * nominalCellVoltage / 1000
+        let wh = (wattHours * 100).rounded() / 100
+        return (1...100).contains(wh) ? wh : nil
+    }
     private static let wattHoursKey = "batteryWattHours"
     private static let keepAwakeKey = "keepScreenAwakeWhileCharging"
     private static let liveActivityKey = "showsLiveActivityWhileCharging"

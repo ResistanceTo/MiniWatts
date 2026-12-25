@@ -35,6 +35,10 @@ let widePanelsMinimumWidth: CGFloat = 960
 /// so a page that `TabPage` has just rebuilt starts in the right number of columns.
 struct PanelScroll<Content: View>: View {
     var layout: PanelLayout = .panels
+    /// Shown above the panels, across both columns, and scrolled with them. A control
+    /// placed above the scroll view instead cuts it off from the navigation bar: the
+    /// large title then never collapses.
+    var header: AnyView?
     @ViewBuilder var content: () -> Content
 
     var body: some View {
@@ -48,7 +52,8 @@ struct PanelScroll<Content: View>: View {
             let threshold: CGFloat = DeviceForm.current == .duo ? 600 : widePanelsMinimumWidth
             let isWide = proxy.size.width >= threshold
             ScrollView {
-                Group {
+                VStack(spacing: 14) {
+                    header
                     if isWide {
                         switch layout {
                         case .panels:

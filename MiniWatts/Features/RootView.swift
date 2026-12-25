@@ -3,23 +3,40 @@ import UIKit
 
 struct RootView: View {
     @Environment(PowerMonitor.self) private var monitor
+    @Environment(BatteryArchive.self) private var archive
+    @State private var selectedTab = 0
+    @State private var showsArchive = false
+    @State private var historyID = UUID()
     @Environment(FloatingMeterController.self) private var floatingMeter
     @Environment(\.scenePhase) private var scenePhase
     @State private var liveActivity = ChargeActivityController()
     @State private var widgets = WidgetPublisher()
 
     var body: some View {
-        TabView {
+        TabView(selection: $selectedTab) {
             TabPage { DashboardView() }
                 .tabItem { Label("Power", systemImage: "bolt.fill") }
+                .tag(0)
             TabPage { ThermalView() }
                 .tabItem { Label("Thermal", systemImage: "thermometer.medium") }
+                .tag(1)
             TabPage { AdapterView() }
                 .tabItem { Label("Adapter", systemImage: "powerplug.fill") }
+                .tag(2)
             TabPage { DevicesView() }
                 .tabItem { Label("Devices", systemImage: "square.stack.3d.up.fill") }
-            TabPage { SessionsView() }
+                .tag(3)
+            TabPage { SessionsView(showsArchive: $showsArchive).id(historyID) }
                 .tabItem { Label("History", systemImage: "chart.xyaxis.line") }
+                .tag(4)
+        }
+        .task { await archive.load() }
+        .onOpenURL { url in
+            guard url.isFileURL else { return }
+            showsArchive = true
+            historyID = UUID() // Leave a pushed charge detail when opening a log.
+            selectedTab = 4
+            Task { await archive.ingest([.file(url, openedInApp: true)]) }
         }
         .tint(.mwAccent)
         .background { ScreenAwakeHolder() }

@@ -42,6 +42,16 @@ charging. The widget extension is one more App ID when you sign — a free Apple
 ten a week — and if your signing tool offers to remove extensions, doing so removes the
 widget.
 
+## Battery archive
+
+The files come from iOS, and it usually writes them only while **Share iPhone Analytics** is on (Settings → Privacy & Security → Analytics & Improvements; the name varies by device, such as Share iPhone & Watch Analytics). Turning it on also sends diagnostic and usage data to Apple. Allow at least a day for the first file. Some devices may still produce none, or one without battery readings.
+
+Then open **Analytics Data** on the same page (**View Analytics Logs** on newer iOS), search for `Analytics-` and choose an `Analytics-…` report from this device. Crash and resource reports with other names, such as `ExcUserFault_…` or `….cpu_resource-…`, hold no battery readings. Open the report with MiniWatts through the share sheet if offered, or save it to Files and use **Import logs** in **History → Battery archive** to select one or more reports. The **Import Battery Logs** Shortcuts action accepts files and returns an import summary.
+
+Reports are merged by calendar day. Select a date for the reported capacity, cycle count, cell resistance, daily level range and any saved charges started on that date. Explore trends, share a CSV, remove a day or clear the archive separately from charge history. Only dates, times and selected battery readings are stored locally. MiniWatts does not scan the system log directory or keep the source files. Import only this device's reports. Model information can be absent and two devices of the same model cannot be distinguished.
+
+Use uncompressed, newline-delimited JSON logs up to 128 MiB each. Files without a report date or battery readings are skipped. Fields and scales vary. Cell resistance is separate from charging path resistance, and diagnostic flags cannot verify battery authenticity. On iPhone, Settings → Battery energy offers an optional estimate from the latest full charge capacity at 3.87 V. Importing a report never changes the setting.
+
 ## What it can't do
 
 Sensor names, scales and even which sensors exist differ by device model, and none of
