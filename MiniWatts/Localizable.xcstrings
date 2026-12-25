@@ -2139,6 +2139,16 @@
         }
       }
     },
+    "The temperatures are measured; the positions are not. iOS reports sensor names and values and no coordinates at all. The outline is the Duo's foldable shape, but the pins follow a recent iPhone's layout — the Duo's real internal layout isn't published. Read this as a legend for the list below, not as a map of your phone." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "温度数据为实际测量值，但位置并非如此。iOS 仅报告传感器名称和数值，完全不包含坐标信息。轮廓是 Duo 折叠屏的形状，但标记沿用近年 iPhone 的布局 —— Duo 真实的内部布局没有公开。请将此图作为下方列表的图例参考，而非手机内部的真实地图。"
+          }
+        }
+      }
+    },
     "Thermal" : {
       "localizations" : {
         "zh-Hans" : {
@@ -2905,6 +2915,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "传感器的名称和换算方式因 iPhone 机型而异，这个版本是在 iPhone Air 上验证的。不可能的读数仍保留在原始数据里，但不参与推算出的温度；只是错、却还说得过去的读数拦不住——如果这里有哪个数字在你的机型上看着不对，很可能就是不对。"
+          }
+        }
+      }
+    },
+    "This build hasn't been verified on the iPhone Duo. The outline is the foldable's shape, but the sensor pins follow a recent iPhone's layout — the Duo's real internals aren't published. Impossible readings stay in Raw data but are left out of derived temperatures; a reading that is merely wrong cannot be spotted that way — if something here looks off, it may well be." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个版本还没有在 iPhone Duo 上验证过。轮廓是折叠屏的形状，但传感器标记沿用近年 iPhone 的布局——Duo 真实的内部结构没有公开。不可能的读数仍保留在原始数据里，但不参与推算出的温度；只是错、却还说得过去的读数拦不住——如果这里有哪个数字看着不对，很可能就是不对。"
           }
         }
       }
