@@ -290,6 +290,11 @@ struct DebugView: View {
             lines.append(contentsOf: monitor.snapshot.temperatureWarnings)
         }
         var powerLines: [String] = []
+        if let contract = monitor.snapshot.negotiatedContract {
+            let profile = monitor.snapshot.activeProfile
+            powerLines.append("contract = \(contract.label), active UsbHvcMenu index = \(monitor.snapshot.negotiatedProfileIndex.map(String.init) ?? "none")"
+                + (profile.map { " (\($0.label), taken for \($0.kind))" } ?? ""))
+        }
         if let partial = monitor.snapshot.partialInputWatts, let cell = monitor.snapshot.batteryWatts {
             powerLines.append(String(format: "input sensors = %.2f W, into cell = %.2f W — input excluded from derived values: less than the cell receives",
                                      partial, cell))

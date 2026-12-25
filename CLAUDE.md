@@ -232,17 +232,37 @@ current into the cell fell from 0.76 A to 0.51 A; over USB-C the same pair equal
 `UsbHvcMenu` profile's `MaxVoltage` × `MaxCurrent` exactly (5 V × 3 A) while the phone
 drew 3.9 W. Use it for the rating, never for live draw.
 
+**An AVS profile is listed like a fixed one, by its top voltage.** An iPhone 18 Pro on an
+SPR AVS charger (PR #38) listed 5, 9, 12, 15 and 20 V and then a second `20000 × 3000`,
+with `UsbHvcHvcIndex` on that last one, `AdapterVoltage` 18000, `Current` 3000 and 17.52 V
+at the port. Nothing in the entry marks it, so `adapterProfiles` goes by the order USB PD
+prescribes — fixed first, rising, one per voltage — and the page marks the result inferred.
+Checked by users on an 18 Pro and an iPhone Duo; a 17 Pro, which has no AVS, stays on a
+fixed profile. Three things follow:
+
+- `AdapterVoltage` tracks an AVS supply, so `negotiatedContract` takes the adapter's own
+  fields before the menu. The two agree on every fixed PD profile in the dumps. The cable
+  figures work on AVS: the drop is taken from the voltage in force, and each step starts a
+  new fit. `isInputSagging` stays false there, and `mayReadHalfInput` goes by the top of
+  the range so the caution does not come and go as the voltage moves.
+- The voltage of the moment is not used to *recognise* AVS: an index that changes a tick
+  before the voltage would turn a fixed profile into an adjustable one.
+- Above 20 V the order starts over, so a 28 V entry after an adjustable one is still
+  fixed. That part is the standard's word alone; no iOS menu above 20 V has been seen.
+
+`Tests/PDProfileTests.swift` holds the menus from the issues; its second line is how to run it.
+
 **A `UsbHvcMenu` entry of 65535 mV × 65535 mA is not a fixed profile — most likely an
-adjustable one (PPS or AVS), inferred.** An iPhone 18 Pro Max on a 45 W charger listed
-five fixed profiles and then two of these (#16). The menu has only `MaxVoltage` and
+adjustable one, and most likely PPS, inferred.** An iPhone 18 Pro Max on a 45 W charger
+listed five fixed profiles and then two of these (#16). The menu has only `MaxVoltage` and
 `MaxCurrent`, which cannot describe a range, and USB PD always puts adjustable supplies
-after the fixed ones. `adapterProfiles` keeps them out of the fixed list;
+after the fixed ones. `adapterProfiles` keeps them out;
 `adapterUnreportedProfileIndices` lists them, and the Adapter page shows them as
 "Adjustable · range not reported", marked inferred. When `UsbHvcHvcIndex` points at one
 (`isOnUnreportedProfile`), the cable figures refuse — neither the single-sample drop nor
-the fit holds on a supply whose voltage the phone moves — and Raw data says so. No dump
-has been taken in that state (#35 asks for SPR AVS on an 18 Pro), so what `AdapterVoltage`
-reads then, and whether the phone ever selects one, is not known.
+the fit holds on a supply whose voltage the phone moves unseen — and Raw data says so. No
+dump has been taken in that state, so what `AdapterVoltage` reads then, and whether the
+phone ever selects one, is not known.
 
 **No discharge-current sensor exists.** Discharge power comes from the %-rate estimate
 against a pack energy the user sets in Settings. Until they do, `PowerMonitor.modelRating`

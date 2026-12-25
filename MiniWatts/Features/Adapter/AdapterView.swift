@@ -116,10 +116,24 @@ struct AdapterView: View {
                 DetailRow(label: "Model", value: snapshot.adapterModel)
                 DetailRow(label: "Serial", value: snapshot.adapterSerial)
                 DetailRow(label: "Source", value: snapshot.adapterSource)
+                DetailRow(label: "Protocol", value: protocolName)
                 DetailRow(label: "Power tier", value: snapshot.adapterPowerTier.map(String.init))
-                DetailRow(label: "Negotiated max", value: snapshot.negotiatedProfile?.label)
+                DetailRow(label: "Negotiated max", value: snapshot.negotiatedContract?.label)
                 DetailRow(label: "Transport", value: DetailRow.transportName(wireless: snapshot.adapterIsWireless))
             }
+        }
+    }
+
+    /// Separate `String(localized:)` calls for the reason `DetailRow.transportName` gives.
+    private var protocolName: String? {
+        guard let usesPowerDelivery = snapshot.usesPowerDelivery else { return nil }
+        guard usesPowerDelivery else { return String(localized: "USB without PD") }
+        if snapshot.isOnUnreportedProfile { return String(localized: "USB-PD, adjustable") }
+        switch snapshot.activeProfile?.kind {
+        case .fixed: return String(localized: "USB-PD, fixed voltage")
+        case .sprAVS: return String(localized: "USB-PD, adjustable (SPR AVS)")
+        case .eprAVS: return String(localized: "USB-PD, adjustable (EPR AVS)")
+        case nil: return "USB-PD"
         }
     }
 
@@ -135,9 +149,17 @@ struct AdapterView: View {
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(snapshot.adapterProfiles) { profile in
+                        let isActive = profile.index == snapshot.negotiatedProfileIndex
                         ProfileRow(profile: profile,
-                                   isActive: !snapshot.isOnUnreportedProfile
-                                       && profile.index == snapshot.negotiatedProfile?.index)
+                                   isActive: isActive,
+                                   contract: isActive ? snapshot.negotiatedContract : nil)
+                    }
+                    if snapshot.adapterProfiles.contains(where: \.isAdjustable) {
+                        Text("iOS lists the AVS profile like a fixed one, by its highest voltage alone. USB PD puts adjustable supplies after the fixed ones and never offers the same fixed voltage twice, so its place in the list is what gives it away. The bottom of the range is the standard's figure.")
+                            .font(.caption)
+                            .foregroundStyle(Color.mwMuted)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 2)
                     }
                     ForEach(unreported, id: \.self) { index in
                         UnreportedProfileRow(isActive: snapshot.isOnUnreportedProfile
@@ -378,18 +400,36 @@ private struct RailRow: Identifiable {
 struct ProfileRow: View {
     let profile: PDProfile
     let isActive: Bool
+    /// What was agreed on, when this is the active profile. Shown on an adjustable one,
+    /// where it is not the figure in the menu.
+    var contract: PDContract?
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: isActive ? "largecircle.fill.circle" : "circle")
-                .font(.system(size: 13))
-                .foregroundStyle(isActive ? Color.mwAccent : Color.mwMuted.opacity(0.5))
-            Text(verbatim: profile.label)
-                .mwMono(size: 13, weight: isActive ? .semibold : .regular)
-            Spacer()
-            Text(String(format: "%.0f W", profile.watts))
-                .mwReadout(size: 14, weight: .semibold)
-                .foregroundStyle(isActive ? Color.mwAccent : Color.mwMuted)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Image(systemName: isActive ? "largecircle.fill.circle" : "circle")
+                    .font(.system(size: 13))
+                    .foregroundStyle(isActive ? Color.mwAccent : Color.mwMuted.opacity(0.5))
+                Text(verbatim: profile.label)
+                    .mwMono(size: 13, weight: isActive ? .semibold : .regular)
+                Spacer()
+                Text(verbatim: Self.watts(profile.watts))
+                    .mwReadout(size: 14, weight: .semibold)
+                    .foregroundStyle(isActive ? Color.mwAccent : Color.mwMuted)
+            }
+            if profile.isAdjustable {
+                HStack(spacing: 6) {
+                    Pill(text: Text(verbatim: profile.kind == .eprAVS ? "EPR AVS" : "SPR AVS"), tint: .mwAccent)
+                    Pill(text: Text("inferred"), systemImage: "questionmark.circle", tint: .mwLoss)
+                }
+                .padding(.leading, 23)
+                if let contract {
+                    Text("Now at \(contract.label) · \(Self.watts(contract.watts))")
+                        .font(.caption)
+                        .foregroundStyle(Color.mwAccent)
+                        .padding(.leading, 23)
+                }
+            }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
@@ -397,6 +437,13 @@ struct ProfileRow: View {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(isActive ? Color.mwAccent.opacity(0.12) : Color.mwMuted.opacity(0.06))
         )
+    }
+}
+
+extension ProfileRow {
+    /// Whole watts where they are whole: 15 V × 3.50 A is 52.5 W, not 52.
+    static func watts(_ value: Double) -> String {
+        String(format: abs(value - value.rounded()) < 0.05 ? "%.0f W" : "%.1f W", value)
     }
 }
 

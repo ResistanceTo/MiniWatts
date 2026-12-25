@@ -234,6 +234,86 @@
         }
       }
     },
+    "Protocol" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "协议"
+          }
+        }
+      }
+    },
+    "USB without PD" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "USB（非 PD）"
+          }
+        }
+      }
+    },
+    "USB-PD, adjustable" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "USB-PD，可调电压"
+          }
+        }
+      }
+    },
+    "USB-PD, adjustable (EPR AVS)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "USB-PD，可调电压（EPR AVS）"
+          }
+        }
+      }
+    },
+    "USB-PD, adjustable (SPR AVS)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "USB-PD，可调电压（SPR AVS）"
+          }
+        }
+      }
+    },
+    "USB-PD, fixed voltage" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "USB-PD，固定电压"
+          }
+        }
+      }
+    },
+    "iOS lists the AVS profile like a fixed one, by its highest voltage alone. USB PD puts adjustable supplies after the fixed ones and never offers the same fixed voltage twice, so its place in the list is what gives it away. The bottom of the range is the standard's figure." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS 把 AVS 规格列得和固定规格一样，只给出最高电压。USB PD 会把可调电源排在固定规格之后，也不会重复提供同一个固定电压，所以是根据它在列表里的位置认出来的。范围的下限取自标准，不是 iOS 报告的。"
+          }
+        }
+      }
+    },
+    "Now at %@ · %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前 %1$@ · %2$@"
+          }
+        }
+      }
+    },
     "iOS lists these with no voltage or current. A fixed profile always has both, and USB PD puts adjustable supplies — PPS, and AVS on newer chargers — after every fixed one, so that is most likely what they are. Which kind, and over what range, iOS does not say." : {
       "localizations" : {
         "zh-Hans" : {
