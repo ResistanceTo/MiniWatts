@@ -89,8 +89,8 @@ struct BatteryTrends: View {
                     // A bar's `.ratio` width is a share of its bin. Without a unit a date
                     // has no bin, and every bar came out zero points wide.
                     let x: PlottableValue<Date> = metric == .level
-                        ? .value(String(localized: "Report date"), point.date, unit: .day)
-                        : .value(String(localized: "Report date"), point.date)
+                        ? .value(String(localized: "Day covered"), point.date, unit: .day)
+                        : .value(String(localized: "Day covered"), point.date)
                     if let high = point.high {
                         BarMark(x: x, yStart: .value(label, point.low), yEnd: .value(label, high),
                                 width: .ratio(0.58))

@@ -87,6 +87,7 @@ struct BatteryArchiveView: View {
                 ForEach(result.reasons, id: \.self) { reason in
                     Text(reason).font(.footnote).foregroundStyle(Color.mwMuted)
                 }
+                if archive.lastImportWasShared { sharedNote }
             }
             if archive.days.isEmpty {
                 Text("See cycle count, full charge capacity and daily battery levels from your own iOS analytics reports.")
@@ -94,7 +95,7 @@ struct BatteryArchiveView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("1. In Settings → Privacy & Security → Analytics & Improvements, turn on Share iPhone Analytics (its name varies by device). Without it iOS usually writes no Analytics-… files. It also sends diagnostic and usage data to Apple.")
                     Text("2. Wait at least a day, then open Analytics Data (View Analytics Logs on newer iOS) on the same page and search for “Analytics-”. Some devices may still have none. Crash and resource reports with other names hold no battery readings.")
-                    Text("3. Open the file and share it with MiniWatts, or save it to Files and select one or more logs here.")
+                    Text("3. Open the file and share it with MiniWatts. The share sheet passes on one file at a time: for several, save them to Files and select them here.")
                 }
                 .font(.footnote)
                 .fixedSize(horizontal: false, vertical: true)
@@ -109,12 +110,16 @@ struct BatteryArchiveView: View {
         }
     }
 
+    private var sharedNote: some View {
+        EmptyNote(text: "The share sheet passes on one file at a time, even with several selected. For the rest, save them to Files and use Import logs.")
+    }
+
     private func dayPanel(_ day: BatteryDay) -> some View {
         @Bindable var archive = archive
         let count = archive.days.count
         return Panel("iOS analytics", systemImage: "battery.100", trailing: count == 1 ? Text("1 day") : Text("\(count) days")) {
             HStack(spacing: 4) {
-                Picker("Report date", selection: $archive.chosenID) {
+                Picker("Day covered", selection: $archive.chosenID) {
                     ForEach(archive.days) { item in
                         Text(verbatim: item.id).tag(item.id)
                     }
@@ -152,12 +157,14 @@ struct BatteryArchiveView: View {
                 Divider()
                 DetailRow(label: "Daily battery range", value: "\(levels.lowerBound.formatted())% – \(levels.upperBound.formatted())%")
             }
+            EmptyNote(text: "Dated by the day the log covers, usually the day before the one in its filename.")
             if let result = archive.summary, result.skipped == 0, !archive.isBusy, archive.errorMessage == nil {
                 Label { Text(result.message) } icon: {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.mwBattery)
                 }
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(Color.mwMuted)
+                if archive.lastImportWasShared { sharedNote }
             }
         }
     }

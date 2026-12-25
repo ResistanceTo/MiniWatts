@@ -791,6 +791,37 @@ guess on most models) nor the cell sensors (half on an 18 Pro at high power).
 The math is checked against hand-worked cases; the panel was seen in the simulator with a
 faked level rising 1 % per 15 s. Not on a device.
 
+## Battery archive
+
+`Core/Archive/` reads the analytics logs iOS writes (`Analytics-….ips.ca.synced`), one
+`BatteryDay` per day. Checked against six days of real logs from an iPhone Air on iOS 27.0.1:
+
+- **The battery fields are in `BatteryConfigValueHistogramFinal_V2`**, all prefixed
+  `last_value_`. The event appears twice in a file and the two can differ by a few mΩ in
+  `WeightedRa`; the later line wins. No model identifier was present, so `otherModel` has
+  nothing to go on there. A second, much smaller file on some days is the weekly report
+  and holds no battery fields; it is skipped as `noBattery`.
+- **A daily report is dated the day after its readings.** iOS closes it at midnight UTC
+  and names the file by local time, which east of Greenwich is already the next day. The
+  gauge's own `UpdateTime` was on the previous day in every file. The metadata line's
+  `startTimestamp` is the day covered, so a start one day back from the header is the
+  day's key; before that, each day's levels sat beside the next day's charges. A start
+  further back is a report over several days and keeps the header's date.
+- **`CycleCountLastQmax` appears to be one byte.** It fell from below 256 to a small number
+  in the very report where Qmax changed, and that number was the cycle count less 256.
+  `BatteryDay.lastQmaxCycle` returns it only while it can mean a single cycle; the raw
+  value stays under *Reported fields*.
+- `RaTable_15` is about 14 times the next highest entry, so it is written out under the
+  resistance chart rather than drawn in it.
+- Temperature extremes are tenths of a degree, `AverageTemperature` whole degrees.
+- **Opening from the share sheet** needs no extension: the document types in `Info.plist`
+  put MiniWatts in it. It is offered for a selection of several files too, but opens only
+  one of them: with seven shared, `sharingd` logged a single open and one file arrived. The
+  rest never reach the app, by `onOpenURL` or a scene delegate, so the page says so
+  (`lastImportWasShared`) and points to Import logs, which takes any number. Only a share
+  extension could receive them all, at the price of another App ID. Checked in the
+  simulator from Files; not from Settings → Analytics Logs, which is empty there.
+
 ## Missing readings, energy totals and hold state
 
 - **A missing reading is `nil` all the way down**, not 0: `LiveSample` and `ChargeSample`

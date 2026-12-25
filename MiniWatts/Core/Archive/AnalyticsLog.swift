@@ -67,7 +67,20 @@ nonisolated enum AnalyticsLog {
         let fileStamp = stamp(filename.replacingOccurrences(of: "Analytics-", with: "", options: .anchored))
         guard let day = report.header?.day ?? fileStamp?.day else { throw Failure.noDate }
         let time = report.header?.time ?? (fileStamp?.day == day ? fileStamp?.time : nil) ?? 0
+        if let start = report.start, let days = daysBetween(start, day), days == 1 {
+            return BatteryDay(id: start, time: time + 86_400, values: report.values)
+        }
         return BatteryDay(id: day, time: time, values: report.values)
+    }
+
+    /// iOS closes a daily report at midnight UTC and dates the file by the local time
+    /// of that moment. East of Greenwich that is already the next day, so the readings
+    /// belong to the day before the one in the filename. `startTimestamp` names the day
+    /// the report opened. A start further back belongs to a report over several days,
+    /// which keeps its own date.
+    private static func daysBetween(_ start: String, _ end: String) -> Int? {
+        guard let from = BatteryDay.date(start), let to = BatteryDay.date(end) else { return nil }
+        return Calendar(identifier: .gregorian).dateComponents([.day], from: from, to: to).day
     }
 
     private typealias Stamp = (day: String, time: Int?)
@@ -84,6 +97,8 @@ nonisolated enum AnalyticsLog {
 
     private struct Report {
         var header: Stamp?
+        /// First day the report covers, from its metadata line.
+        var start: String?
         var values: [String: Double] = [:]
 
         static func isBatteryField(_ name: String) -> Bool {
@@ -97,6 +112,9 @@ nonisolated enum AnalyticsLog {
         mutating func collect(_ record: [String: Any], model: String) throws {
             if header == nil, let timestamp = record["timestamp"] as? String {
                 header = stamp(timestamp)
+            }
+            if start == nil, let opened = record["startTimestamp"] as? String {
+                start = stamp(opened)?.day
             }
             // Recognise explicit product identifiers, never infer identity from a
             // serial or device ID. Some reports carry no usable model at all.

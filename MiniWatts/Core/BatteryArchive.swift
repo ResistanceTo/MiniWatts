@@ -9,6 +9,9 @@ final class BatteryArchive {
     private var operations = 0
     private(set) var days: [BatteryDay] = []
     private(set) var summary: ImportSummary?
+    /// The last import came from the share sheet, which opens one file however many
+    /// were selected. The page says so, or the others would go missing unexplained.
+    private(set) var lastImportWasShared = false
     var errorMessage: String?
     var selectedID: String? {
         didSet { if selectedID != oldValue { summary = nil } }
@@ -31,7 +34,7 @@ final class BatteryArchive {
     }
 
     @discardableResult
-    func ingest(_ inputs: [BatteryLogInput]) async -> ImportSummary? {
+    func ingest(_ inputs: [BatteryLogInput], shared: Bool = false) async -> ImportSummary? {
         operations += 1
         defer { operations -= 1 }
         do {
@@ -40,6 +43,7 @@ final class BatteryArchive {
                 apply(result)
                 if let day = report.importedDay { selectedID = day }
                 summary = report
+                lastImportWasShared = shared
             }
             return report
         } catch {

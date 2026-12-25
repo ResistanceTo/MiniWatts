@@ -97,6 +97,32 @@ struct BatteryArchiveTests {
         ]
         """.utf8), filename: "renamed", model: "unknown")
         precondition(memory.id == "2025-01-01" && memory.maximumPercent == 91.5)
+
+        // The day a report covers, not the day its file was written.
+        func report(_ written: String, start: String, _ fields: String) throws -> BatteryDay {
+            try AnalyticsLog.parse(Data("""
+            {"timestamp":"\(written)"}
+            {"_marker":"<metadata>","startTimestamp":"\(start)"}
+            {"name":"Battery","message":{\(fields)}}
+            """.utf8), filename: "Analytics-\(written.prefix(10))-000000.ips", model: "unknown")
+        }
+        let cycles = #""last_value_CycleCount":20"#
+        let east = try report("2025-03-01 08:00:00.00 +0800", start: "2025-02-28T00:00:00Z", cycles)
+        let west = try report("2025-02-28 16:00:00.00 -0800", start: "2025-02-28T00:00:00Z", cycles)
+        let weekly = try report("2025-03-01 08:00:00.00 +0800", start: "2025-02-22T00:00:00Z", cycles)
+        let garbled = try report("2025-03-01 08:00:00.00 +0800", start: "yesterday", cycles)
+        precondition(east.id == "2025-02-28" && west.id == "2025-02-28")
+        precondition(weekly.id == "2025-03-01" && garbled.id == "2025-03-01")
+        // Written the next morning, so later than anything stamped on the day itself.
+        let evening = BatteryDay(id: "2025-02-28", time: 80_000, values: ["CycleCount": 19])
+        precondition(evening.merging(east).cycles == 20 && east.merging(evening).cycles == 20)
+
+        // One byte: past 255 cycles a small count can mean two different cycles.
+        func lastQmax(_ last: Double, at cycles: Double) -> Int? {
+            BatteryDay(id: "2025-02-28", time: 0, values: ["CycleCount": cycles, "CycleCountLastQmax": last]).lastQmaxCycle
+        }
+        precondition(lastQmax(40, at: 200) == 40 && lastQmax(200, at: 260) == 200 && lastQmax(300, at: 600) == 300)
+        precondition(lastQmax(4, at: 260) == nil && lastQmax(4, at: 600) == nil && lastQmax(90, at: 80) == nil)
         print("Battery archive tests passed")
     }
 }

@@ -3199,12 +3199,32 @@
         }
       }
     },
-    "Report date" : {
+    "Day covered" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "报告日期"
+            "value" : "数据日期"
+          }
+        }
+      }
+    },
+    "R15 (not in the chart)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "R15（不在图中）"
+          }
+        }
+      }
+    },
+    "Dated by the day the log covers, usually the day before the one in its filename." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日期为日志覆盖的那一天，通常比文件名里的日期早一天。"
           }
         }
       }
@@ -3639,12 +3659,22 @@
         }
       }
     },
-    "3. Open the file and share it with MiniWatts, or save it to Files and select one or more logs here." : {
+    "3. Open the file and share it with MiniWatts. The share sheet passes on one file at a time: for several, save them to Files and select them here." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "3. 打开文件并分享给 MiniWatts，或存储到“文件”后在这里选择一份或多份日志。"
+            "value" : "3. 打开文件并分享给 MiniWatts。系统分享菜单每次只会传来一份；要导入多份，请先存储到“文件”，再在这里一起选择。"
+          }
+        }
+      }
+    },
+    "The share sheet passes on one file at a time, even with several selected. For the rest, save them to Files and use Import logs." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "即使选中了多份，系统分享菜单每次也只会传来一份。其余日志请先存储到“文件”，再用“导入日志”一起选择。"
           }
         }
       }

@@ -8,7 +8,7 @@ struct BatteryDetails: View {
 
     var body: some View {
         if ["NominalChargeCapacity", "DesignCapacity", "MaximumFCC", "AppleRawMaxCapacity",
-            "QmaxCell0", "CycleCountLastQmax"].contains(where: { day.values[$0] != nil }) {
+            "QmaxCell0"].contains(where: { day.values[$0] != nil }) || day.lastQmaxCycle != nil {
             Panel("Capacity references", systemImage: "battery.100.bolt") {
                 VStack(spacing: 0) {
                     DetailRow(label: "Design capacity", value: reading("DesignCapacity", "mAh"))
@@ -18,15 +18,18 @@ struct BatteryDetails: View {
                     DetailRow(label: "Full charge vs. design", value: percent("DesignCapacity"))
                     DetailRow(label: "Full charge vs. peak", value: percent("MaximumFCC"))
                     DetailRow(label: "Qmax (cell 0)", value: reading("QmaxCell0", "mAh"))
-                    DetailRow(label: "Last Qmax update at cycle", value: reading("CycleCountLastQmax"))
+                    DetailRow(label: "Last Qmax update at cycle", value: day.lastQmaxCycle?.formatted())
                 }
                 EmptyNote(text: "Ratios use the full charge capacity and the reference reported in this log. The system percentage may differ.")
             }
         }
         if day.resistance != nil || !day.raIndices.isEmpty {
             Panel("Cell resistance", systemImage: "waveform.path.ecg") {
-                if !day.raIndices.isEmpty {
-                    Chart(day.raIndices, id: \.self) { index in
+                // R15 is the empty end of the table, about 14 times the next highest in the
+                // logs checked. On the same axis it flattens every other bar to a line.
+                let charted = day.raIndices.filter { $0 < 15 }
+                if !charted.isEmpty {
+                    Chart(charted, id: \.self) { index in
                         if let value = day.values["RaTable_\(index)"] {
                             BarMark(x: .value("Ra", "R\(index)"), y: .value("mΩ", value))
                                 .cornerRadius(3)
@@ -36,6 +39,7 @@ struct BatteryDetails: View {
                     .chartYAxisLabel("mΩ")
                     .frame(height: 138)
                 }
+                DetailRow(label: "R15 (not in the chart)", value: reading("RaTable_15", "mΩ"))
                 DetailRow(label: "Weighted Ra", value: reading("WeightedRa", "mΩ"))
                 DetailRow(label: "Chemical weighted Ra", value: reading("ChemicalWeightedRa", "mΩ"))
                 EmptyNote(text: "The gauge reports resistance by table index. Charger and cable resistance are measured separately.")

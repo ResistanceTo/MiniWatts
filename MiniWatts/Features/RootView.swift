@@ -36,7 +36,7 @@ struct RootView: View {
             showsArchive = true
             historyID = UUID() // Leave a pushed charge detail when opening a log.
             selectedTab = 4
-            Task { await archive.ingest([.file(url, openedInApp: true)]) }
+            Task { await archive.ingest([.file(url, openedInApp: true)], shared: true) }
         }
         .tint(.mwAccent)
         .background { ScreenAwakeHolder() }

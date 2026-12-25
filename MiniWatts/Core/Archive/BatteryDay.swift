@@ -1,13 +1,15 @@
 import Foundation
 
-/// A report's local calendar day. A yyyy-MM-dd key keeps it stable across travel
-/// and does not turn yesterday's log into today's reading on a later import.
+/// The day a report covers, usually the one before the date in its filename (see
+/// `AnalyticsLog.parse`). A yyyy-MM-dd key keeps it stable across travel and does
+/// not turn yesterday's log into today's reading on a later import.
 nonisolated struct BatteryDay: Identifiable, Codable, Equatable, Sendable {
     let id: String
     private(set) var values: [String: Double]
 
     // Two reports for one date can disagree or carry disjoint fields. Track the
-    // local time per value so importing an older partial file cannot undo a newer one.
+    // local time per value, in seconds from the start of the day the report covers, so
+    // importing an older partial file cannot undo a newer one.
     private var times: [String: Int]
 
     init(id: String, time: Int, values: [String: Double]) {
@@ -55,6 +57,16 @@ nonisolated struct BatteryDay: Identifiable, Codable, Equatable, Sendable {
     var capacity: Double? { values["NominalChargeCapacity"] }
     var maximumPercent: Double? { values["MaximumCapacityPercent"] }
     var resistance: Double? { values["WeightedRa"] }
+
+    /// The cycle at which Qmax was last updated, or nil when the log cannot say.
+    /// The gauge appears to keep this count in one byte, so it starts over at 256:
+    /// on a battery past that, a small number may stand for itself or for 256 more.
+    /// Only a value that can mean a single cycle is returned.
+    var lastQmaxCycle: Int? {
+        guard let cycles, let last = values["CycleCountLastQmax"].map(Int.init),
+              last <= cycles, last > 255 || last + 256 > cycles else { return nil }
+        return last
+    }
 
     var levelRange: ClosedRange<Double>? {
         guard let low = values["DailyMinSoc"], let high = values["DailyMaxSoc"], low <= high else { return nil }
