@@ -47,3 +47,13 @@ interface rather than guesswork, and two details of loading BatteryCenter from
 a sandboxed app — using NSBundle rather than dlopen, and prefixing the path
 with DYLD_ROOT_PATH so the same code works in the simulator — were learned
 from reading Batsie. No source from that project is reproduced here.
+
+
+================================================================================
+Rust crates linked through RemoteBattery/
+================================================================================
+
+The optional Remote Pairing reader links idevice
+(https://github.com/jkcoxson/idevice, MIT License) and its dependencies. Each
+crate, its license and the license texts are listed in
+RemoteBattery/THIRD-PARTY-LICENSES.txt.

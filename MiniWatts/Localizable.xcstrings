@@ -2869,16 +2869,6 @@
         }
       }
     },
-    "The activity starts while a charger is connected and MiniWatts is in front, refreshes while MiniWatts runs, and marks the reading paused once the app is suspended. Unplug with MiniWatts running and it ends two minutes later; unplug while it is suspended and it stays until MiniWatts runs again. Tap End on the activity to close it at any time." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "连接充电器且 MiniWatts 位于前台时会启动实时活动，并在 MiniWatts 运行期间持续刷新；App 被暂停后，读数会标记为已暂停。在 MiniWatts 运行时拔下充电器，两分钟后自动结束；如果拔下时 App 已被暂停，它会一直保留，直到 MiniWatts 再次运行。随时可以点实时活动上的“结束”把它关掉。"
-          }
-        }
-      }
-    },
     "End Live Activity" : {
       "localizations" : {
         "zh-Hans" : {
@@ -3934,6 +3924,606 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1 天"
+          }
+        }
+      }
+    },
+    "Also use background location" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同时使用后台定位"
+          }
+        }
+      }
+    },
+    "Apply" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "应用"
+          }
+        }
+      }
+    },
+    "Connected" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已连接"
+          }
+        }
+      }
+    },
+    "Connecting…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在连接…"
+          }
+        }
+      }
+    },
+    "Cycles" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "循环次数"
+          }
+        }
+      }
+    },
+    "design %lld mAh" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设计容量 %lld mAh"
+          }
+        }
+      }
+    },
+    "Endpoint" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "端点"
+          }
+        }
+      }
+    },
+    "Failed" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "失败"
+          }
+        }
+      }
+    },
+    "Failed: %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "失败：%@"
+          }
+        }
+      }
+    },
+    "from battery (mAh rate)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取自电池（mAh 速率）"
+          }
+        }
+      }
+    },
+    "Health" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "健康度"
+          }
+        }
+      }
+    },
+    "Import pairing file" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入配对文件"
+          }
+        }
+      }
+    },
+    "imported" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已导入"
+          }
+        }
+      }
+    },
+    "IOPMPowerSource (Remote Pairing)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IOPMPowerSource（Remote Pairing）"
+          }
+        }
+      }
+    },
+    "Keys" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "键数"
+          }
+        }
+      }
+    },
+    "Last reading" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近读取"
+          }
+        }
+      }
+    },
+    "Last reading %@ · %lld keys" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近读取 %1$@ · %2$lld 个键"
+          }
+        }
+      }
+    },
+    "Location: %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "定位：%@"
+          }
+        }
+      }
+    },
+    "Location: permission denied — allow it in the Settings app" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "定位：权限被拒绝 — 请在“设置”App 中允许"
+          }
+        }
+      }
+    },
+    "Location: running with the keep-alive" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "定位：随后台保活运行中"
+          }
+        }
+      }
+    },
+    "Merged into snapshot" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已合并进快照"
+          }
+        }
+      }
+    },
+    "no" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "否"
+          }
+        }
+      }
+    },
+    "none" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无"
+          }
+        }
+      }
+    },
+    "Not configured" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未配置"
+          }
+        }
+      }
+    },
+    "Not configured — import a pairing file" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未配置——请导入配对文件"
+          }
+        }
+      }
+    },
+    "of %lld mAh" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共 %lld mAh"
+          }
+        }
+      }
+    },
+    "Off" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭"
+          }
+        }
+      }
+    },
+    "Pairing file" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配对文件"
+          }
+        }
+      }
+    },
+    "Pairing file unavailable (is the phone locked?): %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取配对文件（手机是否已锁定？）：%@"
+          }
+        }
+      }
+    },
+    "Read the battery over Remote Pairing" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过 Remote Pairing 读取电池"
+          }
+        }
+      }
+    },
+    "Read time" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "读取耗时"
+          }
+        }
+      }
+    },
+    "Remaining" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "剩余"
+          }
+        }
+      }
+    },
+    "Remote Pairing" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remote Pairing"
+          }
+        }
+      }
+    },
+    "Remote Pairing (precise battery)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remote Pairing（精确电量）"
+          }
+        }
+      }
+    },
+    "Remove" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除"
+          }
+        }
+      }
+    },
+    "Remove the pairing file?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除配对文件？"
+          }
+        }
+      }
+    },
+    "Replace pairing file" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "替换配对文件"
+          }
+        }
+      }
+    },
+    "Silence alone keeps MiniWatts running, but iOS will not let an app that is only playing audio update its Live Activity, so the Lock Screen shows it paused. With this on, MiniWatts also receives coarse location updates (about 3 km, no GPS) while the background keep-alive runs, and stops them with it. Asks for location permission; while it runs the location arrow appears in the status bar. The location itself is not used or stored." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅靠静音只能让 MiniWatts 保持运行，但 iOS 不允许只在播放音频的 App 更新实时活动，锁屏上会显示为已暂停。开启后，后台保活运行期间 MiniWatts 还会接收低精度的位置更新（约 3 公里，不用 GPS），保活停止时一并停止。会请求定位权限；运行时状态栏会出现定位图标。位置信息本身不会被使用或保存。"
+          }
+        }
+      }
+    },
+    "Source: Remote Pairing · gauge updated %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "来源：Remote Pairing · 电量计更新于 %@"
+          }
+        }
+      }
+    },
+    "Source: sandbox (powerd level, HID sensors)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "来源：沙盒（powerd 电量、HID 传感器）"
+          }
+        }
+      }
+    },
+    "Status" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "状态"
+          }
+        }
+      }
+    },
+    "That file is not a Remote Pairing plist (expected a dictionary with public_key, private_key and identifier)." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这个文件不是 Remote Pairing 配对 plist（应为包含 public_key、private_key 和 identifier 的字典）。"
+          }
+        }
+      }
+    },
+    "The pairing file is a key to this phone. It is stored in the app's own container, protected until the phone is first unlocked after a restart, excluded from backups, and never shown." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配对文件相当于这台手机的钥匙。它保存在 App 自己的容器里，重启后首次解锁前不可读取，不参与备份，也不会被显示。"
+          }
+        }
+      }
+    },
+    "The sandbox only sees the level in steps of 5% and no discharge current. With a Remote Pairing file for this phone and a loopback that brings a connection back to the phone from another address — Surge iOS's WireGuard loopback module, or a Surge Mac gateway — MiniWatts reads the full battery registry through diagnostics_relay every ten seconds: charge in mAh, the level to a hundredth, voltage and current on battery, health and cycle count. The Remote Pairing port is assigned by the system and can change with an update; MiniWatts finds it and remembers it. Only pair-verify is used; nothing is ever paired anew." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "沙盒里只能看到以 5% 为步进的电量，也没有放电电流。导入这台手机的 Remote Pairing 配对文件，并有一条能把连接从另一地址送回本机的回环（Surge iOS 的 WireGuard 回环模块，或 Surge Mac 网关）后，MiniWatts 每 10 秒通过 diagnostics_relay 读取完整的电池注册表：以 mAh 计的电量、精确到 0.01 的百分比、放电时的电压和电流、健康度和循环次数。Remote Pairing 的端口由系统分配，会随系统更新变化，MiniWatts 会自动发现并记住。只做配对验证（pair-verify），绝不会重新配对。"
+          }
+        }
+      }
+    },
+    "Worked out from the battery gauge over Remote Pairing — %lld mAh in the last %@. Charging slows past 80%%, so the time beyond it follows a typical charging curve and is approximate. A charge limit or Optimized Charging stops the battery short of 100%%." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "根据经 Remote Pairing 读取的电量计算出——最近 %2$@ 内充入 %1$lld mAh。超过 80%% 后充电会变慢，所以之后的时间按典型充电曲线估算，仅供参考。充电上限或优化充电会让电池停在 100%% 之前。"
+          }
+        }
+      }
+    },
+    "yes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "是"
+          }
+        }
+      }
+    },
+    "The activity starts while a charger is connected and MiniWatts is in front, refreshes while MiniWatts runs — in the background too, with Keep running in the background on — and marks the reading paused once the app is suspended. Unplug with MiniWatts running and it ends two minutes later; unplug while it is suspended and it stays until MiniWatts runs again. Tap End on the activity to close it at any time." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接充电器且 MiniWatts 位于前台时会启动实时活动，并在 MiniWatts 运行期间持续刷新（打开“充电时在后台保持运行”后，后台也会刷新）；App 被暂停后，读数会标记为已暂停。在 MiniWatts 运行时拔下充电器，两分钟后自动结束；如果拔下时 App 已被暂停，它会一直保留，直到 MiniWatts 再次运行。随时可以点实时活动上的“结束”把它关掉。"
+          }
+        }
+      }
+    },
+    "Keep running in the background while charging" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "充电时在后台保持运行"
+          }
+        }
+      }
+    },
+    "Plays silence, mixed with whatever else is playing, so the readings, the Remote Pairing gauge, the session and the Live Activity keep updating with the app in the background or the screen locked. It starts when you open MiniWatts with a charger connected, and stops five seconds after you unplug, or after three minutes plugged in without charging — full or held. iOS will not let it start from the background, so plugging in later needs MiniWatts opened once." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放与其他音频混合的静音，让读数、Remote Pairing 电量计、充电记录和实时活动在 App 处于后台或锁屏时继续更新。连接充电器时打开 MiniWatts 即开始；拔下充电器 5 秒后停止，接着充电器但三分钟没有在充（已充满或暂停充电）也会停止。iOS 不允许从后台启动，所以之后再插上充电器时，需要先打开一次 MiniWatts。"
+          }
+        }
+      }
+    },
+    "Background: interrupted by another audio session" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "后台：被其他音频会话打断"
+          }
+        }
+      }
+    },
+    "Background: keeping MiniWatts running" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "后台：正在保持 MiniWatts 运行"
+          }
+        }
+      }
+    },
+    "Background: could not start — %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "后台：无法启动 — %@"
+          }
+        }
+      }
+    },
+    "Leave empty to pick automatically: the loopback hosts %@ in turn, on a port MiniWatts finds itself — the system assigns it, and it can change with an update. A host without a port is used with the port found the same way; host:port is used exactly as typed." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "留空则自动选择：依次尝试回环主机 %@，端口由 MiniWatts 自动发现（端口由系统分配，可能随更新变化）。只填主机时，端口同样自动发现；填 host:port 则完全按所填使用。"
+          }
+        }
+      }
+    },
+    "Using %@ (automatic)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在使用 %@（自动）"
+          }
+        }
+      }
+    },
+    "Using %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在使用 %@"
+          }
+        }
+      }
+    },
+    "automatic (%@, port discovered)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动（%@，端口自动发现）"
+          }
+        }
+      }
+    },
+    "In use" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前使用"
+          }
+        }
+      }
+    },
+    "Finding the Remote Pairing port…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在查找 Remote Pairing 端口…"
+          }
+        }
+      }
+    },
+    "Wireless input comes from the battery gauge over Remote Pairing and updates about every 20 seconds, so it trails the power into the cell. Load, loss and cell share use the gauge's own battery figure from the same moment." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无线输入功率来自 Remote Pairing 读取的电量计数据，约每 20 秒更新一次，因此会滞后于充入电芯的功率。负载、损耗和电芯占比使用电量计在同一时刻给出的电池功率。"
+          }
+        }
+      }
+    },
+    "Reported by the battery gauge over Remote Pairing, about every 20 seconds." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "由电量计经 Remote Pairing 报告，约每 20 秒更新一次。"
           }
         }
       }

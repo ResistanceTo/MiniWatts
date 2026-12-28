@@ -33,6 +33,10 @@ nonisolated struct ChargeForecast: Hashable, Sendable {
     /// What the rate was measured over, so the page can say.
     let measuredRise: Int
     let measuredSpan: TimeInterval
+    /// Set when the forecast came from the gauge's mAh through Remote Pairing: the
+    /// level to a hundredth at `reachedAt`, and the charge gained over `measuredSpan`.
+    let precisePercent: Double?
+    let measuredMilliampHours: Int?
 
     /// The level beyond which the rest of the charge is modelled, not measured.
     static let taperStart = 80
@@ -71,6 +75,42 @@ nonisolated struct ChargeForecast: Hashable, Sendable {
         step = steps.min() ?? 1
         measuredRise = rise
         measuredSpan = span
+        precisePercent = nil
+        measuredMilliampHours = nil
+    }
+
+    /// A forecast from the gauge's own count (Remote Pairing), oldest first: the level
+    /// to a hundredth and the mAh at each registry update. Needs a rise and a minute.
+    /// The rate is read against the weight of the stretch it was measured over, so a
+    /// rate measured past 80 % is not mistaken for the full rate either.
+    init?(milliampHourSamples samples: [(date: Date, percent: Double, milliampHours: Int)]) {
+        guard samples.count >= 2, let first = samples.first, let last = samples.last else { return nil }
+        let span = last.date.timeIntervalSince(first.date)
+        let rise = last.percent - first.percent
+        guard span >= 60, rise > 0 else { return nil }
+        let units = Self.units(from: first.percent, to: last.percent)
+        guard units > 0 else { return nil }
+        percent = Int(last.percent.rounded(.down))
+        reachedAt = last.date
+        step = 1
+        secondsPerUnit = span / units
+        measuredRise = Int(rise.rounded())
+        measuredSpan = span
+        precisePercent = last.percent
+        measuredMilliampHours = last.milliampHours - first.milliampHours
+    }
+
+    /// Weighted units between two fractional levels.
+    private static func units(from start: Double, to end: Double) -> Double {
+        guard end > start else { return 0 }
+        var total = 0.0
+        var level = start
+        while level < end {
+            let next = min(end, level.rounded(.down) + 1)
+            total += (next - level) * weight(Int(level.rounded(.down)))
+            level = next
+        }
+        return total
     }
 
     /// Seconds from `now` until the level reads `target`, or 0 once it does.
@@ -81,6 +121,11 @@ nonisolated struct ChargeForecast: Hashable, Sendable {
     /// than running down to zero.
     func secondsRemaining(to target: Int, from currentPercent: Int, at now: Date) -> TimeInterval {
         guard target > currentPercent else { return 0 }
+        if let precisePercent {
+            // The gauge's level at `reachedAt`, carried forward at the measured rate.
+            let left = secondsPerUnit * Self.units(from: precisePercent, to: Double(target))
+            return max(left - max(now.timeIntervalSince(reachedAt), 0), 0)
+        }
         let whole = secondsPerUnit * Self.units(from: currentPercent, to: target)
         // A level this forecast did not see arrive — the log was restarted after a
         // gap — has no known start, so nothing is taken off it.

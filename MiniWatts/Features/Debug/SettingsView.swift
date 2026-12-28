@@ -24,6 +24,7 @@ struct SettingsView: View {
                                       layout: $floatingMeter.layout,
                                       temperatureSelection: $floatingMeter.temperatureSelection)
                         capacityPanel(capacity: $monitor.configuredBatteryWattHours)
+                        RemotePairingPanel()
                         devicePanel
                         aboutPanel
                         rawDataLink
@@ -55,6 +56,44 @@ struct SettingsView: View {
         }
     }
 
+    @ViewBuilder private var keepAliveStatus: some View {
+        let keepAlive = BackgroundKeepAlive.shared
+        if keepAlive.isRunning {
+            if keepAlive.phase == .interrupted {
+                Label("Background: interrupted by another audio session", systemImage: "waveform.slash")
+                    .font(.caption)
+                    .foregroundStyle(Color.mwMuted)
+            } else {
+                Label("Background: keeping MiniWatts running", systemImage: "waveform")
+                    .font(.caption)
+                    .foregroundStyle(Color.mwAccent)
+            }
+        } else if let error = keepAlive.lastError {
+            Label("Background: could not start — \(error)", systemImage: "exclamationmark.triangle")
+                .font(.caption)
+                .foregroundStyle(Color.mwMuted)
+        }
+    }
+
+    @ViewBuilder private var backgroundLocationStatus: some View {
+        let location = BackgroundLocation.shared
+        if location.isEnabled {
+            if location.authorization == .denied || location.authorization == .restricted {
+                Label("Location: permission denied — allow it in the Settings app", systemImage: "location.slash")
+                    .font(.caption)
+                    .foregroundStyle(Color.mwMuted)
+            } else if location.isRunning {
+                Label("Location: running with the keep-alive", systemImage: "location")
+                    .font(.caption)
+                    .foregroundStyle(Color.mwAccent)
+            } else if let error = location.lastError {
+                Label("Location: \(error)", systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(Color.mwMuted)
+            }
+        }
+    }
+
     private func recordingPanel(keepAwake: Binding<Bool>) -> some View {
         Panel("Recording", systemImage: "record.circle") {
             VStack(alignment: .leading, spacing: 12) {
@@ -67,6 +106,29 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundStyle(Color.mwMuted)
                     .fixedSize(horizontal: false, vertical: true)
+                Toggle(isOn: Binding(get: { BackgroundKeepAlive.shared.isEnabled },
+                                     set: { BackgroundKeepAlive.shared.isEnabled = $0 })) {
+                    Text("Keep running in the background while charging")
+                        .font(.system(size: 14, weight: .medium))
+                }
+                .tint(.mwAccent)
+                Text("Plays silence, mixed with whatever else is playing, so the readings, the Remote Pairing gauge, the session and the Live Activity keep updating with the app in the background or the screen locked. It starts when you open MiniWatts with a charger connected, and stops five seconds after you unplug, or after three minutes plugged in without charging — full or held. iOS will not let it start from the background, so plugging in later needs MiniWatts opened once.")
+                    .font(.caption)
+                    .foregroundStyle(Color.mwMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+                keepAliveStatus
+                Toggle(isOn: Binding(get: { BackgroundLocation.shared.isEnabled },
+                                     set: { BackgroundLocation.shared.isEnabled = $0 })) {
+                    Text("Also use background location")
+                        .font(.system(size: 14, weight: .medium))
+                }
+                .tint(.mwAccent)
+                .disabled(!BackgroundKeepAlive.shared.isEnabled)
+                Text("Silence alone keeps MiniWatts running, but iOS will not let an app that is only playing audio update its Live Activity, so the Lock Screen shows it paused. With this on, MiniWatts also receives coarse location updates (about 3 km, no GPS) while the background keep-alive runs, and stops them with it. Asks for location permission; while it runs the location arrow appears in the status bar. The location itself is not used or stored.")
+                    .font(.caption)
+                    .foregroundStyle(Color.mwMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+                backgroundLocationStatus
                 Text("A charge session survives the app being backgrounded: it ends when you unplug, not when you switch away. Any stretch the app missed is left out of the totals rather than estimated, and the session says how much of itself was actually measured.")
                     .font(.caption)
                     .foregroundStyle(Color.mwMuted)

@@ -9,7 +9,13 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<string>location</string>
 	</array>
+	<!-- `location`: the optional coarse location updates that run alongside the
+	     background keep-alive while charging (BackgroundLocation.swift), so the Live
+	     Activity keeps updating in the background. Translated in InfoPlist.xcstrings. -->
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Only if you turn on background location in Settings: while charging, MiniWatts receives coarse location updates so it can keep updating the Live Activity in the background. Your location is not used, stored or sent anywhere.</string>
 	<!-- Opening an analytics log with MiniWatts. Like the key above, these two have no
 	     build setting; everything that has one is an INFOPLIST_KEY_* setting. -->
 	<key>CFBundleDocumentTypes</key>

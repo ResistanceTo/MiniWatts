@@ -57,6 +57,11 @@ esac
 rm -rf "$ARCHIVE" "$EXPORT_DIR"
 mkdir -p "$BUILD_DIR"
 
+# The Remote Pairing reader is a Rust static library (RemoteBattery/). It is built
+# first, for the device only; the simulator build leaves it out (see RemoteBattery.swift).
+echo "==> Building RemoteBattery (Rust, aarch64-apple-ios)"
+./RemoteBattery/build-ios.sh
+
 # The version worked out above is handed to xcodebuild here. Bundle identifiers are
 # not: they come from the project exactly as Xcode has them —
 # org.zhaohe.MiniWatts for the app, org.zhaohe.MiniWatts.Widget for the widget. A build

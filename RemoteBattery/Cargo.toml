@@ -1,0 +1,24 @@
+[package]
+name = "miniwatts-rp"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Static library linked into the iOS app, plus a small Linux/iOS test binary
+# (src/bin/mwrp-test.rs) that drives the same C API against a real device.
+[lib]
+name = "miniwatts_rp"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+# Pinned to a revision (known to work against iOS 27 RP).
+idevice = { git = "https://github.com/jkcoxson/idevice.git", rev = "d32c8189c51c2789496b0768039419c3705498c3", default-features = false, features = ["ring", "remote_pairing", "rsd", "tcp", "tunnel_tcp_stack", "diagnostics_relay"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "macros"] }
+plist = "1.8"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "unwind"
+debug = false

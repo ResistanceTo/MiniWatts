@@ -12,7 +12,7 @@ nonisolated struct ChargeReading: Codable, Hashable {
     enum Source: String, Codable, Hashable {
         /// USB-C input: voltage × current at the port.
         case charger
-        /// Wireless input. Only possible on a phone that exposes a coil current.
+        /// Wireless input: a coil current sensor, or the gauge's telemetry over Remote Pairing.
         case magSafe
         /// Plugged in but the input side cannot be measured — wireless on every
         /// model checked so far — so the figure is what reaches the cell.
@@ -70,7 +70,7 @@ nonisolated struct ChargeReading: Codable, Hashable {
         if snapshot.externalConnected {
             if let input = snapshot.inputWatts {
                 watts = input
-                source = snapshot.isWirelessInput ? .magSafe : .charger
+                source = snapshot.isWirelessInput || snapshot.inputTelemetry != nil ? .magSafe : .charger
             } else if let battery = snapshot.batteryWatts {
                 watts = max(battery, 0)
                 source = .intoBattery

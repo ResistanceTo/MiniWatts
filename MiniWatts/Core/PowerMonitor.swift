@@ -35,6 +35,17 @@ final class PowerMonitor {
     /// from how the port voltage sags as the current rises. Nil until the current
     /// has moved far enough for the fit to mean anything. See `PathResistanceMeter`.
     private(set) var pathResistance: PathResistanceEstimate?
+    /// What `rateEstimateWatts` and `chargeForecast` were worked out from: the level's
+    /// whole-percent steps, or the gauge's mAh through Remote Pairing.
+    private(set) var rateSource: RateSource = .level
+    /// Remote Pairing's state as of the last tick, for Settings, the dashboard and Raw
+    /// data. `RemoteBattery` is not observable; copying it here once a second is.
+    private(set) var remoteState: RemoteBattery.State = RemoteBattery.shared.state()
+
+    enum RateSource: Sendable, Equatable {
+        case level
+        case milliampHours
+    }
     private(set) var diagnostics: [String] = []
     /// Every power source powerd reports, not just the internal battery.
     ///
@@ -212,6 +223,11 @@ final class PowerMonitor {
     /// be read. Kept apart from `diagnostics` because that list is rebuilt whenever
     /// the sensor count changes — on the first plug event, an appended line was gone.
     private var storeWarning: String?
+    /// One entry per distinct remote registry update (`UpdateTime`), for the mAh rate.
+    private var milliampHourLog: [(date: Date, milliampHours: Int, percent: Double, volts: Double?)] = []
+    /// How far back the mAh rate looks.
+    private static let milliampHourWindow: TimeInterval = 300
+    private var lastPreciseChargingFlag: Bool?
 
     init() {
         let defaults = UserDefaults.standard
@@ -227,6 +243,7 @@ final class PowerMonitor {
             .flatMap(TemperatureUnitSetting.init(rawValue:)) ?? .automatic
         sensorServiceCount = probeService.initialServiceCount
         collectDiagnostics()
+        RemoteBattery.shared.start()
         Task { await loadStoredSessions() }
     }
 
@@ -311,8 +328,10 @@ final class PowerMonitor {
             devices = batteryCenter.read()
         }
 
+        remoteState = RemoteBattery.shared.state()
         appendLive(current)
         updateRateEstimate(current)
+        updatePreciseRate(current)
         resistance.add(current)
         pathResistance = resistance.estimate
         updateSession(current)
@@ -650,6 +669,70 @@ final class PowerMonitor {
                                         span: span)
     }
 
+    /// Picks up a configuration change at once rather than on the next tick.
+    func refreshRemoteState() {
+        remoteState = RemoteBattery.shared.state()
+    }
+
+    // MARK: Precise rate (Remote Pairing)
+
+    /// The rate and the forecast from the gauge's mAh, when Remote Pairing supplies it.
+    ///
+    /// The level moves in whole percents — in fives, in the sandbox — so the %-rate needs
+    /// two changes and minutes before it says anything. The gauge counts in mAh: a few
+    /// minutes of it is a rate, on battery or on a charger. Timed by the registry's own
+    /// `UpdateTime`, not by when the reading arrived here, because the registry refreshes
+    /// every 15–20 s on its own clock. Runs after `updateRateEstimate` and overrides its
+    /// two outputs; when the remote reading goes away the level-based ones come back on
+    /// the next tick that has them.
+    private func updatePreciseRate(_ snapshot: PowerSnapshot) {
+        guard let milliampHours = snapshot.remainingMilliampHours,
+              let percent = snapshot.precisePercent,
+              let updated = snapshot.registryUpdateDate else {
+            milliampHourLog.removeAll()
+            if rateSource == .milliampHours {
+                rateEstimateWatts = nil
+                chargeForecast = nil
+            }
+            rateSource = .level
+            return
+        }
+        if let last = milliampHourLog.last {
+            let gap = updated.timeIntervalSince(last.date)
+            // A reversed clock, or a hole long enough that the charge state may have
+            // changed unseen inside it: start again.
+            if gap < 0 || gap > Self.maximumRateObservationGap * 3 {
+                milliampHourLog.removeAll()
+                rateSource = .level
+            }
+        }
+        // Charging starting or stopping turns the slope around: start again.
+        if lastPreciseChargingFlag != snapshot.isCharging {
+            lastPreciseChargingFlag = snapshot.isCharging
+            milliampHourLog.removeAll()
+            rateSource = .level
+        }
+        if milliampHourLog.last?.date != updated {
+            milliampHourLog.append((updated, milliampHours, percent, snapshot.registryVoltage ?? snapshot.batteryRailVoltage))
+        }
+        milliampHourLog.removeAll { updated.timeIntervalSince($0.date) > Self.milliampHourWindow }
+
+        guard let first = milliampHourLog.first, let last = milliampHourLog.last else { return }
+        let span = last.date.timeIntervalSince(first.date)
+        let delta = last.milliampHours - first.milliampHours
+        // A minute and a few mAh, or the quantisation of the gauge is the rate.
+        guard span >= 60, abs(delta) >= 3 || span >= 180 else { return }
+        let volts = milliampHourLog.compactMap { $0.volts }
+        let averageVolts = volts.isEmpty ? Self.nominalCellVoltage : volts.reduce(0, +) / Double(volts.count)
+        rateSource = .milliampHours
+        rateEstimateWatts = Double(delta) / 1000 / (span / 3600) * averageVolts
+        if snapshot.isCharging, delta > 0 {
+            chargeForecast = ChargeForecast(milliampHourSamples: milliampHourLog.map { ($0.date, $0.percent, $0.milliampHours) })
+        } else {
+            chargeForecast = nil
+        }
+    }
+
     // MARK: Headline
 
     /// The number on the dial and the caption under it.
@@ -666,7 +749,7 @@ final class PowerMonitor {
                 // Written out rather than as a ternary in the tuple. `LocalizedStringResource`
                 // literals want to be at their own return site so both transport labels
                 // reach the catalog.
-                if snapshot.isWirelessInput { return (watts, "at charging coil") }
+                if snapshot.isWirelessInput || snapshot.inputTelemetry != nil { return (watts, "at charging coil") }
                 return (watts, "at phone port")
             }
             // Wireless charging has no input-current sensor — the PMU exposes the
@@ -678,7 +761,10 @@ final class PowerMonitor {
             return nil
         }
         if let watts = snapshot.batteryWatts, watts != 0 { return (abs(watts), "drawn from battery") }
-        if let watts = rateEstimateWatts { return (abs(watts), "from battery (%-rate estimate)") }
+        if let watts = rateEstimateWatts {
+            if rateSource == .milliampHours { return (abs(watts), "from battery (mAh rate)") }
+            return (abs(watts), "from battery (%-rate estimate)")
+        }
         return nil
     }
 

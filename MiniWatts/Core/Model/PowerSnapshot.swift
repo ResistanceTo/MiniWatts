@@ -99,6 +99,10 @@ nonisolated struct PowerSnapshot: @unchecked Sendable {
     let adapterDetails: [String: Any]?
     let sensors: [HIDSensors.Reading]
     let chargeStatus: [String: Any]?
+    /// When `registry` was filled from Remote Pairing (`RemoteBattery`) rather than the
+    /// sandbox's two keys, the moment that reading arrived. Nil for a sandbox-only
+    /// snapshot — always in the widget extension.
+    let remoteReadAt: Date?
 
     // MARK: - Derived from the sensors, resolved once
 
@@ -133,7 +137,8 @@ nonisolated struct PowerSnapshot: @unchecked Sendable {
     ///
     /// Wireless usually stops at nil on purpose. powerd does report the pad's
     /// voltage and current, but those are the negotiated ceiling and do not move
-    /// with the draw, so there is no honest input figure to put on the dial.
+    /// with the draw, so there is no honest input figure to put on the dial. With
+    /// Remote Pairing the gauge's telemetry has one: see `inputTelemetry`.
     ///
     /// Also nil when the sensors answered but their product cannot be the whole
     /// input — see `partialInputWatts`.
@@ -149,10 +154,15 @@ nonisolated struct PowerSnapshot: @unchecked Sendable {
     /// the figure is kept for Raw data and for saying why the input is missing, and
     /// is otherwise treated as no reading: nothing is integrated or derived from it.
     let partialInputWatts: Double?
+    /// Set when `inputWatts` is the gauge's own telemetry rather than a sensor pair:
+    /// a wireless charge read through Remote Pairing. See `wirelessTelemetry`.
+    let inputTelemetry: InputTelemetry?
     /// Power crossing into (+) or out of (−) the battery, in watts.
     let batteryWatts: Double?
 
     private let zoneHottest: [ThermalZone: HIDSensors.Reading]
+    /// Whether the HID cell-current rail is the figure to use (see `batteryWatts`).
+    private let railCurrentPreferred: Bool
     /// Set by `PowerMonitor` after a short debounce. Standalone reads (widgets,
     /// Shortcuts) leave this nil and use the sensor evidence directly.
     private var holdStateOverride: ChargeHoldState?
@@ -162,8 +172,10 @@ nonisolated struct PowerSnapshot: @unchecked Sendable {
          powerSource: [String: Any]? = nil,
          adapterDetails: [String: Any]? = nil,
          sensors: [HIDSensors.Reading] = [],
-         chargeStatus: [String: Any]? = nil) {
+         chargeStatus: [String: Any]? = nil,
+         remoteReadAt: Date? = nil) {
         self.date = date
+        self.remoteReadAt = remoteReadAt
         self.registry = registry
         self.powerSource = powerSource
         self.adapterDetails = adapterDetails
@@ -247,17 +259,36 @@ nonisolated struct PowerSnapshot: @unchecked Sendable {
 
         let registryVoltage = Self.int("Voltage", in: registry).map { Double($0) / 1000 }
         let registryCurrent = Self.int("InstantAmperage", in: registry).map { Double($0) / 1000 }
+        // The HID rail first. On a phone the registry only has `Voltage` and
+        // `InstantAmperage` when they came through Remote Pairing, and there they trail
+        // the rail by 15–20 s: fine on battery, where no rail current exists and the
+        // registry turns the discharge figure from an estimate into a measurement, but a
+        // charge's power steps would show up twenty seconds late. The simulator has no
+        // rails, so there the registry (the Mac's battery) answers as before.
+        // A rail that reads exactly zero on battery is no reading of the discharge.
+        let railAnswers = cellCurrent.map { externalConnected || $0 != 0 || registryCurrent == nil } ?? false
+        self.railCurrentPreferred = railAnswers
         let cellWatts: Double?
-        if let voltage = registryVoltage, let current = registryCurrent {
-            cellWatts = voltage * current
-        } else if let current = cellCurrent, let voltage = cellVoltage {
+        if railAnswers, let current = cellCurrent, let voltage = cellVoltage ?? registryVoltage {
             cellWatts = current * voltage
+        } else if let current = registryCurrent, let voltage = registryVoltage ?? cellVoltage {
+            cellWatts = voltage * current
         } else {
             cellWatts = nil
         }
         batteryWatts = cellWatts
 
-        if let sensed = sensedInputWatts, let cell = cellWatts, Self.exceedsInput(cell: cell, input: sensed) {
+        let telemetry = sensedInputWatts == nil && externalConnected
+            ? Self.wirelessTelemetry(registry: registry, at: date,
+                                     coilPowered: (coilVoltage ?? 0) > 1 && (usbVoltage ?? 0) < 1)
+            : nil
+        inputTelemetry = telemetry
+        if let telemetry {
+            // Not put through `exceedsInput`: the cell rail is live and this is not, so
+            // a load step would blank the input for as long as the telemetry trails.
+            inputWatts = telemetry.inputWatts
+            partialInputWatts = nil
+        } else if let sensed = sensedInputWatts, let cell = cellWatts, Self.exceedsInput(cell: cell, input: sensed) {
             inputWatts = nil
             partialInputWatts = sensed
         } else {
@@ -393,9 +424,52 @@ nonisolated struct PowerSnapshot: @unchecked Sendable {
             .map { Double($0) / 100 }
             .flatMap { HIDSensors.plausibleCelsius.contains($0) ? $0 : nil }
     }
-    var cycleCount: Int? { int("CycleCount", in: registry) }
-    var designCapacity: Int? { int("DesignCapacity", in: registry) }
-    var maxCapacity: Int? { int("AppleRawMaxCapacity", in: registry) ?? int("NominalChargeCapacity", in: registry) }
+    var cycleCount: Int? { int("CycleCount", in: registry) ?? int("CycleCount", in: batteryData) }
+    var designCapacity: Int? { int("DesignCapacity", in: registry) ?? int("DesignCapacity", in: batteryData) }
+    var maxCapacity: Int? {
+        int("AppleRawMaxCapacity", in: registry) ?? int("AppleRawMaxCapacity", in: batteryData)
+            ?? int("NominalChargeCapacity", in: registry) ?? int("NominalChargeCapacity", in: batteryData)
+    }
+
+    // MARK: - Precise charge (Remote Pairing)
+
+    /// True when the registry came through Remote Pairing.
+    var isRemote: Bool { remoteReadAt != nil }
+
+    /// The gas gauge's own dictionary. On iOS through diagnostics_relay several keys
+    /// that the Mac keeps at the top level (`DesignCapacity`, `AppleRawMaxCapacity`)
+    /// live only in here.
+    var batteryData: [String: Any]? { registry["BatteryData"] as? [String: Any] }
+
+    /// Charge left in the cell, mAh, at the gauge's own 1 mAh resolution.
+    var remainingMilliampHours: Int? {
+        int("AppleRawCurrentCapacity", in: batteryData)
+            ?? int("TrueRemainingCapacity", in: batteryData)
+            ?? int("AppleRawCurrentCapacity", in: registry)
+    }
+
+    /// Full-charge capacity the gauge currently believes in, mAh.
+    var rawMaxMilliampHours: Int? {
+        int("AppleRawMaxCapacity", in: batteryData) ?? int("AppleRawMaxCapacity", in: registry)
+    }
+
+    /// The level to a hundredth, from mAh. powerd's `Current Capacity` comes in
+    /// steps of 5 in the sandbox; this does not.
+    var precisePercent: Double? {
+        guard let remaining = remainingMilliampHours, let full = rawMaxMilliampHours, full > 0 else { return nil }
+        return min(max(Double(remaining) / Double(full) * 100, 0), 100)
+    }
+
+    /// The gauge's own power figure, watts. Sign as `InstantAmperage` where the gauge
+    /// gives one; the iOS 27 samples seen were all from a charge or from rest.
+    var gaugeBatteryWatts: Double? { int("BatteryPower", in: batteryData).map { Double($0) / 1000 } }
+
+    /// When the device last updated the registry (`UpdateTime`), only for a remote
+    /// reading: 15–20 s behind on a charger, which is why the HID rails stay first.
+    var registryUpdateDate: Date? {
+        guard isRemote, let seconds = int("UpdateTime", in: registry), seconds > 0 else { return nil }
+        return Date(timeIntervalSince1970: TimeInterval(seconds))
+    }
 
     var healthPercent: Double? {
         guard let maxCapacity, let designCapacity, designCapacity > 0 else { return nil }
@@ -585,20 +659,56 @@ nonisolated struct PowerSnapshot: @unchecked Sendable {
 
     // MARK: - Merged power
 
-    var batteryVoltage: Double? { registryVoltage ?? batteryRailVoltage }
-    var batteryCurrent: Double? { registryCurrent ?? batteryRailCurrent }
+    /// The rail first, the registry second: see `batteryWatts`. Swapped from the old
+    /// order changes nothing without Remote Pairing — on a phone the registry has no
+    /// electricals, in the simulator there are no rails.
+    var batteryVoltage: Double? { batteryRailVoltage ?? registryVoltage }
+    var batteryCurrent: Double? {
+        railCurrentPreferred ? (batteryRailCurrent ?? registryCurrent) : (registryCurrent ?? batteryRailCurrent)
+    }
+
+    /// The battery power to set against `inputWatts`. Telemetry trails the cell rail by
+    /// up to half a minute, so it is compared with its own battery figure, taken at the
+    /// same moment, and not with the live one.
+    var batteryWattsBesideInput: Double? { inputTelemetry?.batteryWatts ?? batteryWatts }
+
+    /// What the gauge says is coming in and where it goes, in watts.
+    struct InputTelemetry: Hashable, Sendable {
+        let inputWatts: Double
+        let batteryWatts: Double?
+    }
+
+    /// Oldest telemetry still shown as the present input.
+    private static let telemetryMaximumAge: TimeInterval = 60
+
+    /// Wireless input from `PowerTelemetryData`, which only Remote Pairing can read: no
+    /// phone checked has a coil current sensor. On a Qi2 pad `SystemPowerIn` equalled
+    /// `SystemVoltageIn` × `SystemCurrentIn`, and `BatteryPower` + `SystemLoad`. It is
+    /// milliwatts, and moves only when the registry does, every 15–20 s.
+    private static func wirelessTelemetry(registry: [String: Any], at date: Date,
+                                          coilPowered: Bool) -> InputTelemetry? {
+        let adapter = (registry["AdapterDetails"] as? [String: Any])
+            ?? (registry["AppleRawAdapterDetails"] as? [String: Any])
+        guard coilPowered || bool("IsWireless", in: adapter),
+              let telemetry = registry["PowerTelemetryData"] as? [String: Any],
+              let input = int("SystemPowerIn", in: telemetry), input > 0, input < 100_000,
+              let updated = int("UpdateTime", in: registry),
+              abs(date.timeIntervalSince1970 - TimeInterval(updated)) <= telemetryMaximumAge else { return nil }
+        return InputTelemetry(inputWatts: Double(input) / 1000,
+                              batteryWatts: int("BatteryPower", in: telemetry).map { Double($0) / 1000 })
+    }
 
     /// Share of measured adapter power that reaches the cell. The remainder also
     /// includes the phone's own system load, so this is charge-path efficiency.
     var chargePathEfficiency: Double? {
-        guard let inputWatts, inputWatts > 0.5, let batteryWatts, batteryWatts > 0 else { return nil }
+        guard let inputWatts, inputWatts > 0.5, let batteryWatts = batteryWattsBesideInput, batteryWatts > 0 else { return nil }
         return min(batteryWatts / inputWatts, 1) * 100
     }
 
     /// Adapter power not observed at the battery rail. It is not a pure heat
     /// measurement: phone load and conversion loss are mixed together.
     var unaccountedPowerWatts: Double? {
-        guard let inputWatts, let batteryWatts, inputWatts > batteryWatts else { return nil }
+        guard let inputWatts, let batteryWatts = batteryWattsBesideInput, inputWatts > batteryWatts else { return nil }
         return inputWatts - batteryWatts
     }
 

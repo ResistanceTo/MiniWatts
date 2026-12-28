@@ -29,7 +29,10 @@ struct DebugView: View {
                     temperatureWarningsPanel
                     inventoryPanel
                     accessoryPanel
+                    remotePanel
                     dictionaryPanel("IOPMPowerSource", systemImage: "cpu", dictionary: monitor.snapshot.registry)
+                    dictionaryPanel("IOPMPowerSource (Remote Pairing)", systemImage: "link",
+                                    dictionary: RemoteBattery.shared.latestReading()?.registry)
                     dictionaryPanel("powerd power source", systemImage: "battery.100", dictionary: monitor.snapshot.powerSource)
                     dictionaryPanel("Adapter details", systemImage: "powerplug", dictionary: monitor.snapshot.adapterDetails)
                     dictionaryPanel("Charge status", systemImage: "pause.circle", dictionary: monitor.snapshot.chargeStatus)
@@ -213,6 +216,39 @@ struct DebugView: View {
         }
     }
 
+    /// Remote Pairing's state, with the raw failure text: this is where a user reads
+    /// why the endpoint or the pairing did not work.
+    private var remotePanel: some View {
+        let state = monitor.remoteState
+        return Panel("Remote Pairing", systemImage: "link") {
+            VStack(spacing: 0) {
+                DetailRow(label: "Status", value: Self.statusLine(state.status))
+                DetailRow(label: "Endpoint", value: state.customEndpoint
+                          ?? String(localized: "automatic (\(RemoteBattery.autoHosts.joined(separator: ", ")), port discovered)"))
+                DetailRow(label: "In use", value: state.activeEndpoint)
+                DetailRow(label: "Pairing file", value: state.hasPairingFile
+                          ? String(localized: "imported") : String(localized: "none"))
+                DetailRow(label: "Last reading", value: state.readAt.map(Formatting.clock))
+                DetailRow(label: "Read time", value: state.duration.map { String(format: "%.0f ms", $0 * 1000) })
+                DetailRow(label: "Keys", value: state.keyCount > 0 ? "\(state.keyCount)" : nil)
+                DetailRow(label: "Merged into snapshot", value: monitor.snapshot.isRemote
+                          ? String(localized: "yes") : String(localized: "no"))
+            }
+        }
+    }
+
+    /// Raw-data form of the status; the failure is the library's own English text.
+    static func statusLine(_ status: RemoteBattery.Status) -> String {
+        switch status {
+        case .disabled: return String(localized: "Off")
+        case .notConfigured: return String(localized: "Not configured")
+        case .discovering: return String(localized: "Finding the Remote Pairing port…")
+        case .connecting: return String(localized: "Connecting…")
+        case .ok: return String(localized: "Connected")
+        case .failed(let reason): return String(localized: "Failed: \(reason)")
+        }
+    }
+
     private func dictionaryPanel(_ title: LocalizedStringResource, systemImage: String, dictionary: [String: Any]?) -> some View {
         Panel(title, systemImage: systemImage, trailing: dictionary.map { Text("\($0.count) keys") }) {
             if let dictionary, !dictionary.isEmpty {
@@ -277,6 +313,7 @@ struct DebugView: View {
     private func fullDump() -> String {
         var lines: [String] = ["MiniWatts \(SettingsView.versionText) raw dump — \(Formatting.timestamp(.now))"]
         lines.append(contentsOf: monitor.diagnostics)
+        lines.append("Remote Pairing: \(Self.statusLine(monitor.remoteState.status))")
         lines.append("\n# Sensors")
         lines.append(contentsOf: monitor.snapshot.sensors.sorted { ($0.name, $0.index) < ($1.name, $1.index) }
             .map { $0.key.isEmpty

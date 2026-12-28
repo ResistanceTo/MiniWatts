@@ -47,8 +47,15 @@ struct AdapterView: View {
                         .foregroundStyle(Color.mwMuted)
                 }
 
-                if snapshot.inputWatts != nil, !snapshot.isWirelessInput {
+                if snapshot.inputWatts != nil, !snapshot.isWirelessInput, snapshot.inputTelemetry == nil {
                     Text("Measured at the phone's USB-C rail (VQ0u × IQ0u). The adapter value is a negotiated ceiling, not a wall-meter reading.")
+                        .font(.caption)
+                        .foregroundStyle(Color.mwMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if snapshot.inputTelemetry != nil {
+                    Text("Reported by the battery gauge over Remote Pairing, about every 20 seconds.")
                         .font(.caption)
                         .foregroundStyle(Color.mwMuted)
                         .fixedSize(horizontal: false, vertical: true)

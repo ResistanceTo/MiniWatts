@@ -1,0 +1,23 @@
+{
+  "sourceLanguage" : "en",
+  "version" : "1.0",
+  "strings" : {
+    "NSLocationWhenInUseUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only if you turn on background location in Settings: while charging, MiniWatts receives coarse location updates so it can keep updating the Live Activity in the background. Your location is not used, stored or sent anywhere."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅在你于设置中开启后台定位时使用：充电期间，MiniWatts 接收低精度的位置更新，以便在后台持续刷新实时活动。位置信息不会被使用、保存或发送到任何地方。"
+          }
+        }
+      }
+    }
+  }
+}
