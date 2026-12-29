@@ -55,7 +55,7 @@ struct AdapterView: View {
                 }
 
                 if snapshot.inputTelemetry != nil {
-                    Text("Reported by the battery gauge over Remote Pairing, about every 20 seconds.")
+                    Text("Reported by the battery gauge about every 20 seconds.")
                         .font(.caption)
                         .foregroundStyle(Color.mwMuted)
                         .fixedSize(horizontal: false, vertical: true)

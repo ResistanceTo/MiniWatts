@@ -4,7 +4,9 @@ import Network
 import MiniWattsRP
 #endif
 
-/// Precise battery data through Remote Pairing.
+/// Precise battery data using an existing Lockdown or Remote Pairing record.
+/// Lockdown connects to this device's own Wi-Fi address over lo0, with no VPN.
+/// Only Remote Pairing uses endpoint discovery and the RSD tunnel.
 ///
 /// The sandbox sees two keys of `IOPMPowerSource` (see *Verified blocked*). lockdown's
 /// `diagnostics_relay` service sees all of them — raw mAh, voltage, current, cycle count,
@@ -21,11 +23,11 @@ import MiniWattsRP
 /// blocking network round trip, and a first connect is a handshake. The tick only takes
 /// the latest result (`freshReading`), so a slow or dead endpoint costs it nothing.
 ///
-/// Only pair-verify. A pairing the device rejects is reported as a failure; nothing here
+/// A pairing the device rejects is reported as a failure. Nothing here
 /// can start pair-setup or put a prompt on the screen.
 ///
 /// The pairing file is a credential for this device: it is kept in Application Support,
-/// protected until first unlock, read only when a connection is opened, and never logged
+/// protected until first unlock, validated at import and on load, and never logged
 /// or shown.
 nonisolated final class RemoteBattery: @unchecked Sendable {
     enum Status: Equatable, Sendable {
@@ -37,7 +39,22 @@ nonisolated final class RemoteBattery: @unchecked Sendable {
         case discovering
         case connecting
         case ok
+        /// The OS denied a direct connection. Only Retry or a configuration
+        /// change should try it again, even if a network notification is queued.
+        case denied(String)
         case failed(String)
+
+        var pausesRetries: Bool {
+            if case .denied = self { return true }
+            return false
+        }
+
+        var failureDetail: String? {
+            switch self {
+            case .denied(let reason), .failed(let reason): reason
+            default: nil
+            }
+        }
     }
 
     /// One registry dictionary, exactly as diagnostics_relay returned it.
@@ -59,6 +76,7 @@ nonisolated final class RemoteBattery: @unchecked Sendable {
         var keyCount: Int
         var duration: TimeInterval?
         var hasPairingFile: Bool
+        var pairingKind: BatteryPairingFile.Kind?
         var isEnabled: Bool
         /// The endpoint typed in Settings, or nil for automatic.
         var customEndpoint: String?
@@ -95,19 +113,24 @@ nonisolated final class RemoteBattery: @unchecked Sendable {
     private let lock = NSLock()
     private var status: Status = .notConfigured
     private var latest: Reading?
+    private var pairingKind: BatteryPairingFile.Kind?
     /// Bumped whenever the configuration changes; the loop closes its session when it
     /// sees a new value, so a new endpoint or pairing file takes effect on the next read.
     private var generation = 0
     private var started = false
     private let wake = DispatchSemaphore(value: 0)
     private var activeEndpoint: String?
-    /// Set when the network path changes; in automatic mode the loop drops its session and
-    /// picks again, since which loopback answers depends on the network.
+    /// Refresh the Wi-Fi address or automatic gateway after network changes.
     private var reselectPending = false
     private var sawFirstPath = false
     private var nextScanAllowed: Date = .distantPast
     private var scanBackoff: TimeInterval = 60
     private let pathMonitor = NWPathMonitor()
+
+    /// Only used when the user explicitly asks to check Local Network access.
+    var wifiInterfaceIndex: Int? {
+        pathMonitor.currentPath.availableInterfaces.first { $0.type == .wifi }?.index
+    }
 
     private init() {
         // Builds before automatic selection stored the old fixed default whenever the field
@@ -125,7 +148,11 @@ nonisolated final class RemoteBattery: @unchecked Sendable {
 
     private static func initialStatus() -> Status {
         if !UserDefaults.standard.bool(forKey: enabledKey) { return .disabled }
+        #if targetEnvironment(simulator)
+        return .failed(BatteryPairingFile.FileError.deviceRequired.localizedDescription)
+        #else
         return FileManager.default.fileExists(atPath: pairingURL.path) ? .connecting : .notConfigured
+        #endif
     }
 
     // MARK: Configuration
@@ -175,62 +202,32 @@ nonisolated final class RemoteBattery: @unchecked Sendable {
 
     var hasPairingFile: Bool { FileManager.default.fileExists(atPath: Self.pairingURL.path) }
 
-    enum ImportError: LocalizedError {
-        case unreadable(String)
-        case notPairingFile
-
-        var errorDescription: String? {
-            switch self {
-            case .unreadable(let reason): return reason
-            case .notPairingFile:
-                return String(localized: "That file is not a Remote Pairing plist (expected a dictionary with public_key, private_key and identifier).")
-            }
-        }
-    }
-
-    /// Copies a pairing file into Application Support, protected until first unlock.
-    /// The file comes from `fileImporter`, so it is security scoped.
-    func importPairingFile(from url: URL) throws {
+    @concurrent
+    func importPairingFile(from url: URL) async throws {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        let data: Data
-        do {
-            data = try Data(contentsOf: url)
-        } catch {
-            throw ImportError.unreadable(error.localizedDescription)
-        }
-        // Checked for shape only; the keys themselves are never read on this side.
-        guard let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
-              plist["public_key"] is Data, plist["private_key"] is Data, plist["identifier"] is String
-        else { throw ImportError.notPairingFile }
-        let target = Self.pairingURL
-        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(),
-                                                withIntermediateDirectories: true,
-                                                attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
-        // Until first unlock rather than complete: the background keep-alive reads through a
-        // locked screen, and a tunnel that drops then has to be rebuilt from this file.
-        try data.write(to: target, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        var excluded = target
-        try? excluded.setResourceValues(values)
+        let file = try BatteryPairingFile(reading: url)
+        try file.save(to: Self.pairingURL)
+        configurationChanged(imported: file.kind)
+    }
+
+    func removePairingFile() throws {
+        if hasPairingFile { try FileManager.default.removeItem(at: Self.pairingURL) }
         configurationChanged()
     }
 
-    func removePairingFile() {
-        try? FileManager.default.removeItem(at: Self.pairingURL)
-        lock.withLock { latest = nil }
-        configurationChanged()
-    }
+    func retry() { configurationChanged() }
 
-    private func configurationChanged() {
+    private func configurationChanged(imported: BatteryPairingFile.Kind? = nil) {
         lock.withLock {
             generation += 1
             status = Self.initialStatus()
+            if let imported { pairingKind = imported }
+            if !hasPairingFile { pairingKind = nil }
             activeEndpoint = nil
             nextScanAllowed = .distantPast
             scanBackoff = Self.minimumScanBackoff
-            if status != .connecting { latest = nil }
+            latest = nil
         }
         wake.signal()
     }
@@ -257,7 +254,9 @@ nonisolated final class RemoteBattery: @unchecked Sendable {
             // Only the changes matter; the first update describes the network as it is.
             let isChange = self.lock.withLock { () -> Bool in
                 defer { self.sawFirstPath = true }
-                guard self.sawFirstPath else { return false }
+                // A cold start can race the first Wi-Fi path. Wake a waiting direct
+                // connection immediately, without tearing down a working session.
+                guard self.sawFirstPath else { return self.pairingKind == .lockdown }
                 // Reconnect through whichever loopback answers now. The port is not looked
                 // for again: remotepairingdeviced keeps it until it restarts, which in
                 // practice means the phone restarting, and the remembered port is tried
@@ -289,25 +288,38 @@ nonisolated final class RemoteBattery: @unchecked Sendable {
     func latestReading() -> Reading? { lock.withLock { latest } }
 
     func state() -> State {
-        let (status, latest, active) = lock.withLock { (self.status, self.latest, self.activeEndpoint) }
+        let (status, latest, active, kind) = lock.withLock {
+            (self.status, self.latest, self.activeEndpoint, self.pairingKind)
+        }
         return State(status: status,
                      readAt: latest?.readAt,
                      keyCount: latest?.registry.count ?? 0,
                      duration: latest?.duration,
                      hasPairingFile: hasPairingFile,
+                     pairingKind: kind,
                      isEnabled: isEnabled,
-                     customEndpoint: customEndpoint,
+                     customEndpoint: kind == .lockdown ? nil : customEndpoint,
                      activeEndpoint: active)
     }
 
-    private func set(_ status: Status) {
-        lock.withLock { self.status = status }
+    private func set(_ status: Status, generation: Int) {
+        lock.withLock {
+            guard generation == self.generation else { return }
+            self.status = status
+        }
     }
 
     private func run() {
         #if targetEnvironment(simulator)
-        set(.failed("Remote Pairing needs a device; the simulator has no RemoteBattery library."))
+        return
         #else
+        // Identify an existing record even while disabled. No network work or
+        // credential parsing on the main thread.
+        if hasPairingFile, let file = try? BatteryPairingFile(reading: Self.pairingURL) {
+            lock.withLock {
+                if generation == 0 { pairingKind = file.kind }
+            }
+        }
         var session: OpaquePointer?
         var sessionGeneration = -1
         func closeSession() {
@@ -315,44 +327,56 @@ nonisolated final class RemoteBattery: @unchecked Sendable {
             session = nil
         }
         while true {
-            let (generation, reselect) = lock.withLock { () -> (Int, Bool) in
+            let (generation, reselect, kind, paused) = lock.withLock {
                 defer { reselectPending = false }
-                return (self.generation, reselectPending)
+                return (self.generation, reselectPending, self.pairingKind, self.status.pausesRetries)
             }
             if session != nil, sessionGeneration != generation { closeSession() }
-            // A new network can mean a different loopback; a custom endpoint is kept.
-            if session != nil, reselect, customEndpoint == nil { closeSession() }
+            if session != nil, reselect, kind == .lockdown || customEndpoint == nil { closeSession() }
+            if paused {
+                _ = wake.wait(timeout: .distantFuture)
+                continue
+            }
             guard isEnabled else {
                 closeSession()
-                set(.disabled)
+                set(.disabled, generation: generation)
                 _ = wake.wait(timeout: .distantFuture)
                 continue
             }
             guard hasPairingFile else {
                 closeSession()
-                set(.notConfigured)
+                set(.notConfigured, generation: generation)
                 _ = wake.wait(timeout: .distantFuture)
                 continue
             }
             let started = Date()
             var reconnected = false
             if session == nil {
-                set(.connecting)
+                set(.connecting, generation: generation)
                 reconnected = true
-                switch open() {
+                switch open(generation: generation) {
                 case .success(let opened):
                     session = opened
                     sessionGeneration = generation
+                case .denied(let message):
+                    lock.withLock {
+                        guard self.generation == generation else { return }
+                        latest = nil
+                        status = .denied(message)
+                    }
+                    continue
                 case .failure(let message):
-                    set(.failed(message))
+                    set(.failed(message), generation: generation)
                     _ = wake.wait(timeout: .now() + Self.interval)
                     continue
                 }
             } else if mwrp_session_is_connected(session) == 0 {
-                set(.connecting)
+                set(.connecting, generation: generation)
                 reconnected = true
             }
-            switch read(session!) {
+            guard let currentSession = session,
+                  lock.withLock({ self.generation == generation }) else { continue }
+            switch read(currentSession) {
             case .success(let registry):
                 let reading = Reading(registry: registry, readAt: .now,
                                       duration: Date().timeIntervalSince(started),
@@ -364,7 +388,7 @@ nonisolated final class RemoteBattery: @unchecked Sendable {
                     status = .ok
                 }
             case .failure(let message):
-                set(.failed(message))
+                set(.failed(message), generation: generation)
                 // Pick again on the next pass rather than retrying the same session: a
                 // dropped tunnel is how a switch between the two loopbacks shows up. The
                 // remembered port is tried first, and only if it no longer answers is the
@@ -388,43 +412,69 @@ nonisolated final class RemoteBattery: @unchecked Sendable {
         return String(cString: pointer)
     }
 
-    private func open() -> Outcome<OpaquePointer> {
-        let data: Data
+    private enum OpenResult {
+        case success(OpaquePointer)
+        case denied(String)
+        case failure(String)
+    }
+
+    private func open(generation: Int) -> OpenResult {
+        let file: BatteryPairingFile
         do {
-            data = try Data(contentsOf: Self.pairingURL)
+            file = try BatteryPairingFile(reading: Self.pairingURL)
         } catch {
-            // NSFileProtectionComplete: unreadable while the phone is locked.
-            return .failure(String(localized: "Pairing file unavailable (is the phone locked?): \(error.localizedDescription)"))
+            return .failure(error.localizedDescription)
         }
-        // A custom endpoint with a port is used exactly as typed. Without a port, its host
-        // is used and the port discovered, like the automatic hosts.
-        let custom = customEndpoint.map(Self.split)
+        let stillCurrent = lock.withLock {
+            guard self.generation == generation else { return false }
+            pairingKind = file.kind
+            return true
+        }
+        guard stillCurrent else { return .failure("Configuration changed") }
         let endpoint: String
-        if let custom, let port = custom.port {
-            endpoint = "\(custom.host):\(port)"
-        } else {
-            switch discoverEndpoint(customHost: custom?.host) {
-            case .success(let found): endpoint = found
-            case .failure(let message):
-                lock.withLock { activeEndpoint = nil }
-                return .failure(message)
+        let custom = file.kind == .remote ? customEndpoint.map(Self.split) : nil
+        switch file.kind {
+        case .lockdown:
+            guard let address = LocalWiFiAddress.current(on: pathMonitor.currentPath) else {
+                return .failure(String(localized: "Lockdown needs an IPv4 Wi-Fi address on this device. Connect to a Wi-Fi network with IPv4 and retry."))
+            }
+            endpoint = address
+        case .remote:
+            if let custom, let port = custom.port {
+                endpoint = "\(custom.host):\(port)"
+            } else {
+                switch discoverEndpoint(customHost: custom?.host, generation: generation) {
+                case .success(let found): endpoint = found
+                case .failure(let message):
+                    lock.withLock { if self.generation == generation { activeEndpoint = nil } }
+                    return .failure(message)
+                }
             }
         }
-        set(.connecting)
-        lock.withLock { activeEndpoint = endpoint }
-        var error: UnsafeMutablePointer<CChar>?
-        let session = data.withUnsafeBytes { raw -> OpaquePointer? in
-            guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { return nil }
-            return endpoint.withCString { mwrp_session_open($0, base, raw.count, &error) }
+        let current = lock.withLock {
+            guard self.generation == generation else { return false }
+            status = .connecting
+            activeEndpoint = file.kind == .lockdown ? nil : endpoint
+            return true
         }
-        // `mwrp_session_open` returns only after pair-verify, the tunnel and the
-        // diagnostics_relay connect have all succeeded.
+        guard current else { return .failure("Configuration changed") }
+        var error: UnsafeMutablePointer<CChar>?
+        var denied: Int32 = 0
+        let session = file.data.withUnsafeBytes { raw -> OpaquePointer? in
+            guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { return nil }
+            return endpoint.withCString {
+                mwrp_session_open_with_status($0, base, raw.count, &denied, &error)
+            }
+        }
+        // Success here means diagnostics_relay opened. Show Connected only after a read.
         if let session {
-            if custom == nil {
+            if file.kind == .remote, custom == nil {
                 UserDefaults.standard.set(endpoint, forKey: Self.lastAutoEndpointKey)
             }
             return .success(session)
         }
+        if denied != 0 { return .denied(Self.takeError(error)) }
+        if file.kind == .lockdown { return .failure(Self.takeError(error)) }
         // The port answered as Remote Pairing, so it stays remembered: a failure past the
         // hello is the pairing, the lock or the tunnel, not a port that moved.
         return .failure("\(endpoint) — \(Self.takeError(error))")
@@ -435,7 +485,7 @@ nonisolated final class RemoteBattery: @unchecked Sendable {
     /// every port from 49152 up listening on 127.0.0.1, each checked with an RPPairing hello
     /// through the hosts (about two seconds). Ports are listed on 127.0.0.1 because a
     /// proxy's TUN accepts every connect to `10.7.0.1`. See `mwrp_discover`.
-    private func discoverEndpoint(customHost: String?) -> Outcome<String> {
+    private func discoverEndpoint(customHost: String?, generation: Int) -> Outcome<String> {
         let remembered = rememberedEndpoint
         var hosts = customHost.map { [$0] } ?? Self.autoHosts
         if customHost == nil, let host = remembered?.host, let index = hosts.firstIndex(of: host) {
@@ -444,7 +494,7 @@ nonisolated final class RemoteBattery: @unchecked Sendable {
         let preferred = customHost == nil ? (remembered?.port ?? 0) : 0
         let now = Date()
         let allowScan = lock.withLock { now >= nextScanAllowed }
-        set(.discovering)
+        set(.discovering, generation: generation)
         var error: UnsafeMutablePointer<CChar>?
         let found = hosts.joined(separator: ",").withCString {
             mwrp_discover($0, preferred, allowScan ? 1 : 0, &error)
@@ -452,7 +502,7 @@ nonisolated final class RemoteBattery: @unchecked Sendable {
         if let found {
             defer { mwrp_free_string(found) }
             let endpoint = String(cString: found)
-            lock.withLock { scanBackoff = Self.minimumScanBackoff }
+            lock.withLock { if self.generation == generation { scanBackoff = Self.minimumScanBackoff } }
             // Remembered as soon as it answers the hello, so a scan's result survives an
             // open that fails for another reason (a locked phone) and is not scanned for again.
             if customHost == nil {
@@ -462,6 +512,7 @@ nonisolated final class RemoteBattery: @unchecked Sendable {
         }
         if allowScan {
             lock.withLock {
+                guard self.generation == generation else { return }
                 nextScanAllowed = now.addingTimeInterval(scanBackoff)
                 scanBackoff = min(scanBackoff * 2, Self.maximumScanBackoff)
             }
@@ -480,6 +531,9 @@ nonisolated final class RemoteBattery: @unchecked Sendable {
         mwrp_free_bytes(bytes, length)
         guard let registry = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else {
             return .failure("IORegistry reply was not a dictionary")
+        }
+        guard registry.keys.contains(where: { !Self.liveLocalKeys.contains($0) }) else {
+            return .failure(String(localized: "Connected, but the device only returned standard battery fields."))
         }
         return .success(registry)
     }

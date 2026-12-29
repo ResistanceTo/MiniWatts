@@ -50,10 +50,22 @@ from reading Batsie. No source from that project is reproduced here.
 
 
 ================================================================================
+ldprobe and SideKite — reference only, no code incorporated
+https://github.com/zhosix/ldprobe (AGPL-3.0)
+https://github.com/zhosix/sidekite
+================================================================================
+
+`LoopbackTcpProvider` in `RemoteBattery/src/lib.rs` reaches the phone's own
+lockdownd without a VPN by the technique ldprobe and SideKite describe: an
+IPv4-mapped IPv6 destination on a socket bound to lo0. It was written from that
+description. No source from either project is reproduced here.
+
+
+================================================================================
 Rust crates linked through RemoteBattery/
 ================================================================================
 
-The optional Remote Pairing reader links idevice
+The optional paired battery reader (Lockdown and Remote Pairing) links idevice
 (https://github.com/jkcoxson/idevice, MIT License) and its dependencies. Each
 crate, its license and the license texts are listed in
 RemoteBattery/THIRD-PARTY-LICENSES.txt.

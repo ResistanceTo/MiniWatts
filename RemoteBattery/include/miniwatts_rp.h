@@ -14,12 +14,27 @@ extern "C" {
 
 typedef struct MWRPSession MWRPSession;
 
-/// Connects (RP pair-verify → tunnel → RSD → diagnostics_relay). `endpoint` is "host:port",
-/// `pairing` the Remote Pairing plist bytes. Returns NULL and sets *err on failure.
+/// Offline format check only. No network connection or pairing prompt.
+#define MWRP_PAIRING_REMOTE 1
+#define MWRP_PAIRING_LOCKDOWN 2
+/// Returns a pairing kind above or zero for an invalid file.
+int32_t mwrp_pairing_kind(const uint8_t *_Nonnull pairing, size_t len);
+
+/// Connects to diagnostics_relay with an existing record. For Remote Pairing, `endpoint`
+/// is "host:port". For Lockdown, it is the device's IPv4 Wi-Fi address without a port.
+/// Returns NULL and sets *err on failure.
 MWRPSession *_Nullable mwrp_session_open(const char *_Nonnull endpoint,
                                          const uint8_t *_Nonnull pairing,
                                          size_t pairing_len,
                                          char *_Nullable *_Nullable err);
+
+/// Sets *permission_denied to 1 only for an OS permission denial on the direct
+/// Lockdown path. Consumers need not parse the human-readable diagnostic.
+MWRPSession *_Nullable mwrp_session_open_with_status(const char *_Nonnull endpoint,
+                                                    const uint8_t *_Nonnull pairing,
+                                                    size_t pairing_len,
+                                                    int32_t *_Nullable permission_denied,
+                                                    char *_Nullable *_Nullable err);
 
 /// Reads IOPMPowerSource as an XML plist. 0 on success (*out / *out_len set, free with
 /// mwrp_free_bytes), -1 on failure (*err set). After a failure the connection is closed and

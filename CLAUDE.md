@@ -769,13 +769,40 @@ they show what the sensors returned.
   floating meter gets it in `FloatingMeterData`. Shortcuts' Get Reading has its own unit
   parameter and is not affected.
 
-## Remote Pairing (precise battery)
+## Paired battery readings (Lockdown and Remote Pairing)
 
 Optional, off by default. The sandbox's two `IOPMPowerSource` keys are
 not the end of it: lockdown's `diagnostics_relay` returns the whole entry (48 keys on
 iPhone18,1 / iOS 27.3: `BatteryData.AppleRawCurrentCapacity` in mAh, `Voltage`,
 `InstantAmperage`, `CycleCount`, `ChargerData`, `PowerTelemetryData`…), and an app can
-reach it on its own phone through a loopback.
+reach it on its own phone through a loopback. The observations above are from the
+Remote Pairing transport. Direct Lockdown needs no VPN: a plain connect to the phone's own
+lockdownd port is refused by the sandbox (`EPERM`), so `LoopbackTcpProvider` reaches it over
+`lo0` instead (see below). Verified on hardware (iPhone18,4, iOS 27.3.1): the full
+diagnostics_relay session — StartSession, StartService, the service-port TLS, the reads —
+runs over that path and returns all 48 keys.
+
+- **Import and selection.** `BatteryPairingFile` reads at most 256 KiB plus one byte
+  and uses `mwrp_pairing_kind` to identify an existing idevice_pair record offline.
+  Validate before replacing the single record. The stored format selects the transport.
+  A successful import says nothing about service availability. Connected requires an
+  `IOPMPowerSource` read with fields beyond the local pair. No pairing prompts.
+- **Lockdown.** `LocalWiFiAddress` selects a native IPv4 address of this device on a current
+  Wi-Fi interface. Rust connects through `LoopbackTcpProvider` (in `lib.rs`), not idevice's
+  `TcpProvider`: the sandbox denies a direct connect to the phone's own lockdownd on 62078,
+  so the provider opens an `AF_INET6` dual-stack socket bound to `lo0` (`IPV6_BOUND_IF`) and
+  connects to the device's own address as an IPv4-mapped IPv6 destination (`::ffff:a.b.c.d`),
+  never `127.0.0.1` — lockdownd on iOS 26.4+ rejects a loopback-sourced peer. The same
+  provider serves every port lockdown hands out, so StartService and the diagnostics_relay
+  TLS socket ride the same lo0 path. A socket option that cannot be set is an error of its
+  own (`setup_error`), never kind `PermissionDenied`: that kind means iOS refused the
+  connection, and it pauses automatic retries. The technique is reimplemented from the public
+  ldprobe / SideKite description (AGPL; no ldprobe code is used; see `NOTICE`). The RP endpoint, gateway discovery and
+  RSD tunnel are never used for this record. If iOS refuses the connection, leave the error
+  visible and continue standard sampling. Test with Wi-Fi on and no VPN; a loopback VPN is not
+  needed. Needs an IPv4 Wi-Fi (or Personal Hotspot `bridge100`, untested) interface — pure
+  cellular without a hotspot has no locally deliverable IPv4 and cannot reach lockdownd.
+- **Remote Pairing.** The gateway and port discovery notes below apply only to RP files.
 
 - **The loopback.** Remote Pairing refuses a connection from the device itself, so the
   connection has to come back to the phone from another address. Surge's old
@@ -825,7 +852,7 @@ reach it on its own phone through a loopback.
     range, and holding it takes the Mac's networking down.
 
 - `RemoteBattery/` — Rust static library (idevice pinned to d32c818). Blocking C API,
-  private tokio runtime per session: RP pair-verify → `create_tcp_listener` → TLS-PSK
+  private tokio runtime per session. The RP path runs pair-verify → `create_tcp_listener` → TLS-PSK
   tunnel → software TCP → RSD → `diagnostics_relay` → `IORegistry(EntryClass:
   IOPMPowerSource)`, returned as an XML plist. The session keeps the tunnel between reads
   and drops it on the first error; the next read reconnects. **Only pair-verify**, never
@@ -844,6 +871,15 @@ reach it on its own phone through a loopback.
   from the %-rate estimate into a measurement.
 - With mAh available, `PowerMonitor.updatePreciseRate` replaces the %-rate and the
   forecast with ΔmAh/Δt × mean voltage over the last five minutes, timed by `UpdateTime`.
+- **mAh over full mAh is not the level.** iOS shows `CurrentCapacity`, on a scale of its
+  own: a Mac read 3929 of 5022 mAh, 78.2 %, at a level of 80 %. So the page shows the level
+  and prints the mAh beside it, and the forecast takes only its rate from the mAh
+  (`rawChargePercent`) and counts from the level. The gap has not been measured on an iPhone.
+- **Raw data's copy hides serial numbers** (`RawDataPrivacy`), because dumps are pasted into
+  public issues. The full entry has the battery's `Serial` and the charger's `SerialString`,
+  the latter nested in `AdapterDetails` and `AppleRawAdapterDetails`; `ManufacturerData` goes
+  with them. The charger's was in dumps before Remote Pairing too, wherever powerd gives one.
+  The page itself still shows everything.
 
 - Wireless input comes from `PowerTelemetryData.SystemPowerIn` (`PowerSnapshot.inputTelemetry`):
   used only on a wireless charger with no coil current sensor, and only while `UpdateTime` is

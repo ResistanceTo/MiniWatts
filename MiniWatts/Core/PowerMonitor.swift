@@ -224,7 +224,7 @@ final class PowerMonitor {
     /// the sensor count changes — on the first plug event, an appended line was gone.
     private var storeWarning: String?
     /// One entry per distinct remote registry update (`UpdateTime`), for the mAh rate.
-    private var milliampHourLog: [(date: Date, milliampHours: Int, percent: Double, volts: Double?)] = []
+    private var milliampHourLog: [(date: Date, level: Int, milliampHours: Int, rawPercent: Double, volts: Double?)] = []
     /// How far back the mAh rate looks.
     private static let milliampHourWindow: TimeInterval = 300
     private var lastPreciseChargingFlag: Bool?
@@ -687,7 +687,8 @@ final class PowerMonitor {
     /// the next tick that has them.
     private func updatePreciseRate(_ snapshot: PowerSnapshot) {
         guard let milliampHours = snapshot.remainingMilliampHours,
-              let percent = snapshot.precisePercent,
+              let rawPercent = snapshot.rawChargePercent,
+              let level = snapshot.percent,
               let updated = snapshot.registryUpdateDate else {
             milliampHourLog.removeAll()
             if rateSource == .milliampHours {
@@ -713,7 +714,7 @@ final class PowerMonitor {
             rateSource = .level
         }
         if milliampHourLog.last?.date != updated {
-            milliampHourLog.append((updated, milliampHours, percent, snapshot.registryVoltage ?? snapshot.batteryRailVoltage))
+            milliampHourLog.append((updated, level, milliampHours, rawPercent, snapshot.registryVoltage ?? snapshot.batteryRailVoltage))
         }
         milliampHourLog.removeAll { updated.timeIntervalSince($0.date) > Self.milliampHourWindow }
 
@@ -727,7 +728,7 @@ final class PowerMonitor {
         rateSource = .milliampHours
         rateEstimateWatts = Double(delta) / 1000 / (span / 3600) * averageVolts
         if snapshot.isCharging, delta > 0 {
-            chargeForecast = ChargeForecast(milliampHourSamples: milliampHourLog.map { ($0.date, $0.percent, $0.milliampHours) })
+            chargeForecast = ChargeForecast(milliampHourSamples: milliampHourLog.map { ($0.date, $0.level, $0.rawPercent, $0.milliampHours) })
         } else {
             chargeForecast = nil
         }

@@ -673,6 +673,7 @@ name = "miniwatts-rp"
 version = "0.1.0"
 dependencies = [
  "idevice",
+ "libc",
  "plist",
  "tokio",
 ]

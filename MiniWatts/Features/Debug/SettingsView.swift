@@ -112,7 +112,7 @@ struct SettingsView: View {
                         .font(.system(size: 14, weight: .medium))
                 }
                 .tint(.mwAccent)
-                Text("Plays silence, mixed with whatever else is playing, so the readings, the Remote Pairing gauge, the session and the Live Activity keep updating with the app in the background or the screen locked. It starts when you open MiniWatts with a charger connected, and stops five seconds after you unplug, or after three minutes plugged in without charging — full or held. iOS will not let it start from the background, so plugging in later needs MiniWatts opened once.")
+                Text("Plays silence, mixed with whatever else is playing, so the readings, the paired battery gauge, the session and the Live Activity keep updating with the app in the background or the screen locked. It starts when you open MiniWatts with a charger connected, and stops five seconds after you unplug, or after three minutes plugged in without charging — full or held. iOS will not let it start from the background, so plugging in later needs MiniWatts opened once.")
                     .font(.caption)
                     .foregroundStyle(Color.mwMuted)
                     .fixedSize(horizontal: false, vertical: true)

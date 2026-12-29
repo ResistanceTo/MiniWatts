@@ -31,7 +31,7 @@ struct DebugView: View {
                     accessoryPanel
                     remotePanel
                     dictionaryPanel("IOPMPowerSource", systemImage: "cpu", dictionary: monitor.snapshot.registry)
-                    dictionaryPanel("IOPMPowerSource (Remote Pairing)", systemImage: "link",
+                    dictionaryPanel("IOPMPowerSource (paired)", systemImage: "link",
                                     dictionary: RemoteBattery.shared.latestReading()?.registry)
                     dictionaryPanel("powerd power source", systemImage: "battery.100", dictionary: monitor.snapshot.powerSource)
                     dictionaryPanel("Adapter details", systemImage: "powerplug", dictionary: monitor.snapshot.adapterDetails)
@@ -216,18 +216,22 @@ struct DebugView: View {
         }
     }
 
-    /// Remote Pairing's state, with the raw failure text: this is where a user reads
+    /// Paired battery state, with the raw failure text: this is where a user reads
     /// why the endpoint or the pairing did not work.
     private var remotePanel: some View {
         let state = monitor.remoteState
-        return Panel("Remote Pairing", systemImage: "link") {
+        return Panel("Precise battery readings", systemImage: "link") {
             VStack(spacing: 0) {
                 DetailRow(label: "Status", value: Self.statusLine(state.status))
-                DetailRow(label: "Endpoint", value: state.customEndpoint
-                          ?? String(localized: "automatic (\(RemoteBattery.autoHosts.joined(separator: ", ")), port discovered)"))
-                DetailRow(label: "In use", value: state.activeEndpoint)
-                DetailRow(label: "Pairing file", value: state.hasPairingFile
-                          ? String(localized: "imported") : String(localized: "none"))
+                DetailRow(label: "Pairing file", value: state.pairingKind?.rawValue
+                          ?? (state.hasPairingFile ? String(localized: "Unreadable") : String(localized: "none")))
+                if state.pairingKind == .lockdown {
+                    DetailRow(label: "Endpoint", value: String(localized: "This device over Wi-Fi"))
+                } else if state.pairingKind == .remote {
+                    DetailRow(label: "Endpoint", value: state.customEndpoint
+                              ?? String(localized: "automatic (\(RemoteBattery.autoHosts.joined(separator: ", ")), port discovered)"))
+                    DetailRow(label: "In use", value: state.activeEndpoint)
+                }
                 DetailRow(label: "Last reading", value: state.readAt.map(Formatting.clock))
                 DetailRow(label: "Read time", value: state.duration.map { String(format: "%.0f ms", $0 * 1000) })
                 DetailRow(label: "Keys", value: state.keyCount > 0 ? "\(state.keyCount)" : nil)
@@ -245,6 +249,7 @@ struct DebugView: View {
         case .discovering: return String(localized: "Finding the Remote Pairing port…")
         case .connecting: return String(localized: "Connecting…")
         case .ok: return String(localized: "Connected")
+        case .denied(let reason): return String(localized: "Direct connection blocked") + " · " + reason
         case .failed(let reason): return String(localized: "Failed: \(reason)")
         }
     }
@@ -313,7 +318,8 @@ struct DebugView: View {
     private func fullDump() -> String {
         var lines: [String] = ["MiniWatts \(SettingsView.versionText) raw dump — \(Formatting.timestamp(.now))"]
         lines.append(contentsOf: monitor.diagnostics)
-        lines.append("Remote Pairing: \(Self.statusLine(monitor.remoteState.status))")
+        let pairing = monitor.remoteState
+        lines.append("Battery pairing (\(pairing.pairingKind?.rawValue ?? "none")): \(Self.statusLine(pairing.status))")
         lines.append("\n# Sensors")
         lines.append(contentsOf: monitor.snapshot.sensors.sorted { ($0.name, $0.index) < ($1.name, $1.index) }
             .map { $0.key.isEmpty
@@ -376,8 +382,10 @@ struct DebugView: View {
                 for service in reading.services {
                     lines.append("### [\(service.index)] \(service.className) · \(service.name)")
                     if let bulkError = service.bulkError { lines.append("bulk fetch = \(bulkError)") }
-                    lines.append(contentsOf: service.bulk.keys.sorted().map { "bulk \($0) = \(service.bulk[$0]!)" })
-                    lines.append(contentsOf: service.keys.map { "key \($0.key) = \($0.value ?? "—")" })
+                    lines.append(contentsOf: service.bulk.keys.sorted().map { "bulk \($0) = \(RawDataPrivacy.text(service.bulk[$0]!, for: $0))" })
+                    lines.append(contentsOf: service.keys.map { reading in
+                        "key \(reading.key) = \(reading.value.map { RawDataPrivacy.text($0, for: reading.key) } ?? "—")"
+                    })
                 }
             }
         }
@@ -390,7 +398,7 @@ struct DebugView: View {
             // accepts it. It went unnoticed while this page was `#if DEBUG`: CI builds
             // Release, so the release toolchain had never compiled this file.
             for key in dictionary.keys.sorted() {
-                lines.append("\(key) = \(String(describing: dictionary[key]!))")
+                lines.append("\(key) = \(RawDataPrivacy.text(dictionary[key]!, for: key))")
             }
         }
         dump("IOPMPowerSource", monitor.snapshot.registry)
@@ -399,7 +407,7 @@ struct DebugView: View {
         dump("Charge status", monitor.snapshot.chargeStatus)
         for device in monitor.devices {
             lines.append("\n# BatteryCenter: \(device.name)")
-            lines.append(contentsOf: device.raw.keys.sorted().map { "\($0) = \(device.raw[$0] ?? "")" })
+            lines.append(contentsOf: device.raw.keys.sorted().map { "\($0) = \(RawDataPrivacy.text(device.raw[$0] ?? "", for: $0))" })
         }
         return lines.joined(separator: "\n")
     }

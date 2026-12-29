@@ -453,9 +453,10 @@ nonisolated struct PowerSnapshot: @unchecked Sendable {
         int("AppleRawMaxCapacity", in: batteryData) ?? int("AppleRawMaxCapacity", in: registry)
     }
 
-    /// The level to a hundredth, from mAh. powerd's `Current Capacity` comes in
-    /// steps of 5 in the sandbox; this does not.
-    var precisePercent: Double? {
+    /// The mAh left as a share of the full charge, in percent. For measuring how fast
+    /// the charge moves, and never shown as the level: iOS shows `CurrentCapacity`, which
+    /// is on a scale of its own. A Mac read 3929 of 5022 mAh, 78.2 %, at a level of 80 %.
+    var rawChargePercent: Double? {
         guard let remaining = remainingMilliampHours, let full = rawMaxMilliampHours, full > 0 else { return nil }
         return min(max(Double(remaining) / Double(full) * 100, 0), 100)
     }

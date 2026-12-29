@@ -144,8 +144,8 @@ struct DashboardView: View {
             VStack(spacing: 12) {
                 if let percent = snapshot.percent {
                     BarRow(title: Text("Charge level"),
-                           detail: snapshot.precisePercent.map { String(format: "%.2f%%", $0) } ?? "\(percent)%",
-                           fraction: (snapshot.precisePercent ?? Double(percent)) / 100,
+                           detail: "\(percent)%",
+                           fraction: Double(percent) / 100,
                            tint: percent <= 20 ? .mwDanger : .mwBattery,
                            subtitle: minutesRemaining.map { minutes in
                                // Two whole sentences rather than a fragment glued to a
@@ -176,8 +176,8 @@ struct DashboardView: View {
         }
     }
 
-    /// What Remote Pairing adds: the gauge's mAh, health and cycles, and where and
-    /// when the numbers came from. Nothing at all without it but the source line.
+    /// What pairing adds: the gauge's mAh, health and cycles, and where and
+    /// when the numbers came from. Nothing at all without it.
     @ViewBuilder
     private var preciseBatteryRows: some View {
         if snapshot.remainingMilliampHours != nil || snapshot.cycleCount != nil || snapshot.healthPercent != nil {
@@ -197,18 +197,16 @@ struct DashboardView: View {
                        size: 20)
             }
         }
-        HStack(spacing: 6) {
-            Image(systemName: snapshot.isRemote ? "link" : "lock.shield")
-                .font(.system(size: 10, weight: .semibold))
-            if let read = snapshot.remoteReadAt {
-                Text("Source: Remote Pairing · gauge updated \((snapshot.registryUpdateDate ?? read).formatted(date: .omitted, time: .standard))")
-            } else {
-                Text("Source: sandbox (powerd level, HID sensors)")
+        if let read = snapshot.remoteReadAt {
+            HStack(spacing: 6) {
+                Image(systemName: "link")
+                    .font(.system(size: 10, weight: .semibold))
+                Text("Source: \(monitor.remoteState.pairingKind?.rawValue ?? "—") · gauge updated \((snapshot.registryUpdateDate ?? read).formatted(date: .omitted, time: .standard))")
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+            .font(.caption2)
+            .foregroundStyle(Color.mwMuted)
         }
-        .font(.caption2)
-        .foregroundStyle(Color.mwMuted)
     }
 
     // MARK: Forecast
@@ -240,7 +238,7 @@ struct DashboardView: View {
                         }
                         Group {
                             if let gained = forecast.measuredMilliampHours {
-                                Text("Worked out from the battery gauge over Remote Pairing — \(gained) mAh in the last \(Formatting.duration(forecast.measuredSpan)). Charging slows past 80%, so the time beyond it follows a typical charging curve and is approximate. A charge limit or Optimized Charging stops the battery short of 100%.")
+                                Text("Based on the battery gauge — \(gained) mAh in the last \(Formatting.duration(forecast.measuredSpan)). Charging slows past 80%, so the time beyond it follows a typical charging curve and is approximate. A charge limit or Optimized Charging stops the battery short of 100%.")
                             } else {
                                 Text("Worked out from how fast the level has been rising — \(forecast.measuredRise)% in the last \(Formatting.duration(forecast.measuredSpan)). Charging slows past 80%, so the time beyond it follows a typical charging curve and is approximate. A charge limit or Optimized Charging stops the battery short of 100%.")
                             }
@@ -281,7 +279,7 @@ struct DashboardView: View {
                            unit: "W",
                            tint: .mwAccent,
                            footnote: snapshot.inputTelemetry != nil
-                               ? Text(verbatim: "SystemPowerIn · Remote Pairing")
+                               ? Text(verbatim: "SystemPowerIn · \(monitor.remoteState.pairingKind?.rawValue ?? "—")")
                                : snapshot.isWirelessInput
                                ? Text(verbatim: "coil voltage × current")
                                : Text(verbatim: "Charger VQ0u × IQ0u"),
@@ -311,7 +309,7 @@ struct DashboardView: View {
                     InputShortfallNotes(snapshot: snapshot, check: monitor.levelRateCheck)
                 }
                 if snapshot.inputTelemetry != nil {
-                    Text("Wireless input comes from the battery gauge over Remote Pairing and updates about every 20 seconds, so it trails the power into the cell. Load, loss and cell share use the gauge's own battery figure from the same moment.")
+                    Text("Wireless input comes from the battery gauge and updates about every 20 seconds, so it trails the power into the cell. Load, loss and cell share use the gauge's own battery figure from the same moment.")
                         .font(.caption2)
                         .foregroundStyle(Color.mwMuted)
                         .fixedSize(horizontal: false, vertical: true)

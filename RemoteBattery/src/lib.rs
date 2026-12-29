@@ -1,9 +1,13 @@
-//! MiniWatts Remote Pairing battery reader.
+//! MiniWatts paired battery reader.
 //!
-//! Connects back to the very device it runs on through Remote Pairing, opens the
-//! lockdown `com.apple.mobile.diagnostics_relay` service over the RSD tunnel and asks it
+//! Connects back to the device using either a classic Lockdown record over the device's
+//! own Wi-Fi address, or Remote Pairing over RSD. Both open diagnostics_relay and ask it
 //! for the `IOPMPowerSource` registry entry. Inside the app sandbox that entry carries two
 //! keys; through diagnostics_relay it carries the full set (raw mAh, voltage, current…).
+//!
+//! The Lockdown path needs no VPN. A plain connect to the phone's own lockdownd port is
+//! blocked by the app sandbox, so `LoopbackTcpProvider` reaches it over lo0 with an
+//! IPv4-mapped destination (see its doc comment); the whole session rides that path.
 //!
 //! The device refuses a Remote Pairing connection from itself, so the endpoint has to be a
 //! loopback that brings the connection back to the phone from another address: a VPN/proxy
@@ -19,16 +23,20 @@
 //! `block_on`s it. A session keeps the tunnel and the diagnostics_relay client between
 //! reads; when a read fails the connection is dropped and the next read reconnects.
 //!
-//! Only pair-verify is ever attempted. There is no code path to pair-setup: a pairing file
-//! that the device rejects is an error, never a prompt on the device.
+//! Only existing pairings are used. A rejected record is an error, never a pairing prompt.
 
 use idevice::diagnostics_relay::DiagnosticsRelayClient;
+use idevice::pairing_file::PairingFile;
+use idevice::lockdown::LockdownClient;
+use idevice::provider::IdeviceProvider;
 use idevice::remote_pairing::{
     RemotePairingClient, RpPairingFile, RpPairingSocket, connect_tls_psk_tunnel_native,
 };
-use idevice::RsdService;
+use idevice::{IdeviceError, IdeviceService, RsdService};
 use std::ffi::{CStr, CString, c_char, c_int};
+use std::net::Ipv4Addr;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Arc;
 use std::time::Duration;
 
 const HOST_NAME: &str = "miniwatts-rp";
@@ -45,14 +53,378 @@ type Res<T> = Result<T, String>;
 /// Field order is drop order: the service socket goes first, the RP control channel last.
 struct Conn {
     diag: DiagnosticsRelayClient,
+    tunnel: Option<RemoteTunnel>,
+}
+
+struct RemoteTunnel {
     adapter: idevice::tcp::handle::AdapterHandle,
     _rpc: RemotePairingClient<RpPairingSocket<tokio::net::TcpStream>>,
 }
 
+enum Pairing {
+    Remote(RpPairingFile),
+    Lockdown(PairingFile),
+}
+
+impl Pairing {
+    // Use the same parsers at import and session open. Never surface parser output
+    // (which may contain input data) or send one kind of record over the other route.
+    fn parse(bytes: &[u8]) -> Res<Self> {
+        let invalid = || "Invalid or incomplete pairing file".to_string();
+        if bytes.is_empty() || bytes.len() > 256 * 1024 {
+            return Err(invalid());
+        }
+        let dict: plist::Dictionary = plist::from_bytes(bytes).map_err(|_| invalid())?;
+        match (dict.contains_key("identifier"), dict.contains_key("HostID")) {
+            (true, false) => {
+                let pf = RpPairingFile::from_bytes(bytes).map_err(|_| invalid())?;
+                if pf.identifier.trim().is_empty() {
+                    return Err(invalid());
+                }
+                Ok(Self::Remote(pf))
+            }
+            (false, true) => {
+                let pf = PairingFile::from_bytes(bytes).map_err(|_| invalid())?;
+                if pf.host_id.trim().is_empty()
+                    || pf.system_buid.trim().is_empty()
+                    || pf.host_private_key.is_empty()
+                    || pf.host_certificate.is_empty()
+                    || pf.device_certificate.is_empty()
+                    || pf.root_certificate.is_empty()
+                    || pf.root_private_key.is_empty()
+                {
+                    return Err(invalid());
+                }
+                Ok(Self::Lockdown(pf))
+            }
+            _ => Err(invalid()),
+        }
+    }
+}
+
+enum Target {
+    Remote(String, RpPairingFile),
+    Lockdown(LoopbackTcpProvider),
+}
+
+#[derive(Debug)]
+struct OpenError {
+    message: String,
+    denied: bool,
+}
+
+impl From<String> for OpenError {
+    fn from(message: String) -> Self {
+        Self { message, denied: false }
+    }
+}
+
+impl Target {
+    fn new(endpoint: String, pairing: Pairing) -> Res<Self> {
+        match pairing {
+            Pairing::Remote(pf) => Ok(Self::Remote(endpoint, pf)),
+            Pairing::Lockdown(pairing_file) => {
+                // Swift supplies the phone's own Wi-Fi address, never a saved RP gateway. The
+                // IPv4-mapped loopback route (see `LoopbackTcpProvider`) needs an IPv4 address.
+                let device_ip = endpoint
+                    .parse::<Ipv4Addr>()
+                    .map_err(|_| "Lockdown requires the device's IPv4 Wi-Fi address".to_string())?;
+                Ok(Self::Lockdown(LoopbackTcpProvider {
+                    device_ip,
+                    pairing_file,
+                    label: HOST_NAME.into(),
+                }))
+            }
+        }
+    }
+
+    async fn connect(&self) -> Result<Conn, OpenError> {
+        match self {
+            Self::Remote(endpoint, pf) => connect_remote(endpoint, pf).await.map_err(Into::into),
+            Self::Lockdown(provider) => {
+                let diag = connect_lockdown(provider).await?;
+                Ok(Conn { diag, tunnel: None })
+            }
+        }
+    }
+}
+
+/// A direct, VPN-free transport to this device's own `lockdownd` and the service ports it
+/// hands out. A plain `connect()` to the phone's own address on lockdownd's port 62078 is
+/// refused by the app sandbox (`EPERM`); this reaches it anyway with the technique the
+/// public ldprobe / SideKite research describes, reimplemented here from that description:
+///
+/// 1. an `AF_INET6` dual-stack socket (`IPV6_V6ONLY` off) whose destination is the device's
+///    own interface address written as an IPv4-mapped IPv6 address, `::ffff:a.b.c.d`;
+/// 2. `IPV6_BOUND_IF = lo0`, which forces the socket onto the loopback interface and so the
+///    sandbox's deny rule for the local lockdownd port does not match;
+/// 3. the real interface IP, never `127.0.0.1` — lockdownd on iOS 26.4+ rejects a
+///    loopback-sourced connection, and routing a real local address over lo0 presents the
+///    interface address as the peer.
+///
+/// `connect` is used for the lockdown port and for every service port lockdown allocates, so
+/// the whole session — StartService, the diagnostics_relay TLS socket, the reads — rides the
+/// same loopback path.
+#[derive(Debug)]
+struct LoopbackTcpProvider {
+    device_ip: Ipv4Addr,
+    pairing_file: PairingFile,
+    label: String,
+}
+
+impl IdeviceProvider for LoopbackTcpProvider {
+    fn connect(
+        &self,
+        port: u16,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<idevice::Idevice, IdeviceError>> + Send>,
+    > {
+        let ip = self.device_ip;
+        let label = self.label.clone();
+        Box::pin(async move {
+            // The connect is started non-blocking; wait for it to finish, then surface any error.
+            let raw = loopback_connect(ip, port)?;
+            let stream = tokio::net::TcpStream::from_std(raw)?;
+            stream.writable().await?;
+            if let Some(e) = stream.take_error()? {
+                return Err(e.into());
+            }
+            Ok(idevice::Idevice::new(Box::new(stream), label))
+        })
+    }
+
+    fn label(&self) -> &str {
+        &self.label
+    }
+
+    fn get_pairing_file(
+        &self,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<PairingFile, IdeviceError>> + Send>>
+    {
+        let pairing_file = self.pairing_file.clone();
+        Box::pin(async move { Ok(pairing_file) })
+    }
+}
+
+/// A failure to prepare the socket, before anything was dialled. Never of kind
+/// `PermissionDenied`, whatever the errno: `lockdown_error` reads that kind as iOS refusing
+/// the connection, and the app then stops retrying.
+#[cfg(target_vendor = "apple")]
+fn setup_error(what: &str, error: std::io::Error) -> std::io::Error {
+    std::io::Error::other(format!("loopback socket setup ({what}): {error}"))
+}
+
+#[cfg(target_vendor = "apple")]
+fn set_int_option(fd: c_int, level: c_int, name: c_int, value: c_int, what: &str) -> std::io::Result<()> {
+    let rc = unsafe {
+        libc::setsockopt(
+            fd,
+            level,
+            name,
+            &value as *const c_int as *const libc::c_void,
+            std::mem::size_of::<c_int>() as libc::socklen_t,
+        )
+    };
+    if rc == 0 { Ok(()) } else { Err(setup_error(what, std::io::Error::last_os_error())) }
+}
+
+/// Opens a non-blocking socket connecting to `device_ip:port` over the loopback interface,
+/// with the IPv4-mapped-IPv6 + `IPV6_BOUND_IF=lo0` technique above. An option that cannot be
+/// set is an error: without the lo0 binding this would be the plain connect the sandbox
+/// refuses. `EINPROGRESS` is tolerated (the caller awaits completion); every other connect
+/// error — the sandbox's `EPERM` included — surfaces at once.
+#[cfg(target_vendor = "apple")]
+fn loopback_connect(device_ip: Ipv4Addr, port: u16) -> std::io::Result<std::net::TcpStream> {
+    use std::os::fd::FromRawFd;
+
+    // Closes the descriptor unless `into_raw` hands it off to the TcpStream.
+    struct Fd(c_int);
+    impl Drop for Fd {
+        fn drop(&mut self) {
+            unsafe { libc::close(self.0) };
+        }
+    }
+    impl Fd {
+        fn into_raw(self) -> c_int {
+            let fd = self.0;
+            std::mem::forget(self);
+            fd
+        }
+    }
+
+    unsafe {
+        let fd = libc::socket(libc::AF_INET6, libc::SOCK_STREAM, 0);
+        if fd < 0 {
+            return Err(setup_error("socket", std::io::Error::last_os_error()));
+        }
+        let fd = Fd(fd);
+        let raw = fd.0;
+
+        set_int_option(raw, libc::SOL_SOCKET, libc::SO_NOSIGPIPE, 1, "SO_NOSIGPIPE")?;
+        // Dual-stack, so the IPv4-mapped destination is carried as IPv4.
+        set_int_option(raw, libc::IPPROTO_IPV6, libc::IPV6_V6ONLY, 0, "IPV6_V6ONLY")?;
+        // Force the socket onto lo0: this is what sidesteps the sandbox deny.
+        let lo = libc::if_nametoindex(c"lo0".as_ptr());
+        if lo == 0 {
+            return Err(setup_error("lo0", std::io::Error::last_os_error()));
+        }
+        set_int_option(raw, libc::IPPROTO_IPV6, libc::IPV6_BOUND_IF, lo as c_int, "bind to lo0")?;
+
+        // tokio needs a non-blocking socket, and a blocking connect would hold its worker.
+        let flags = libc::fcntl(raw, libc::F_GETFL, 0);
+        if flags < 0 || libc::fcntl(raw, libc::F_SETFL, flags | libc::O_NONBLOCK) < 0 {
+            return Err(setup_error("O_NONBLOCK", std::io::Error::last_os_error()));
+        }
+
+        let mut addr: libc::sockaddr_in6 = std::mem::zeroed();
+        addr.sin6_family = libc::AF_INET6 as libc::sa_family_t;
+        addr.sin6_len = std::mem::size_of::<libc::sockaddr_in6>() as u8;
+        addr.sin6_port = port.to_be();
+        let o = device_ip.octets();
+        addr.sin6_addr.s6_addr =
+            [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, o[0], o[1], o[2], o[3]];
+
+        let rc = libc::connect(
+            raw,
+            &addr as *const libc::sockaddr_in6 as *const libc::sockaddr,
+            std::mem::size_of::<libc::sockaddr_in6>() as libc::socklen_t,
+        );
+        if rc != 0 {
+            let err = std::io::Error::last_os_error();
+            if err.raw_os_error() != Some(libc::EINPROGRESS) {
+                return Err(err);
+            }
+        }
+
+        Ok(std::net::TcpStream::from_raw_fd(fd.into_raw()))
+    }
+}
+
+/// The Linux test binary has no sandbox, so a plain connection stands in.
+#[cfg(not(target_vendor = "apple"))]
+fn loopback_connect(device_ip: Ipv4Addr, port: u16) -> std::io::Result<std::net::TcpStream> {
+    let stream = std::net::TcpStream::connect((device_ip, port))?;
+    stream.set_nonblocking(true)?;
+    Ok(stream)
+}
+
+// Follow idevice's IdeviceService::connect sequence, keeping the failing stage.
+// A denied TCP connection tells us nothing about the validity of the pairing.
+async fn connect_lockdown(provider: &LoopbackTcpProvider) -> Result<DiagnosticsRelayClient, OpenError> {
+    let mut lockdown = LockdownClient::connect(provider)
+        .await
+        .map_err(|e| lockdown_error("Lockdown TCP", e))?;
+    let legacy = lockdown.start_session(&provider.pairing_file)
+        .await
+        .map_err(|e| lockdown_error("Lockdown StartSession", e))?;
+    let (port, ssl) = lockdown.start_service(DiagnosticsRelayClient::service_name())
+        .await
+        .map_err(|e| lockdown_error("diagnostics_relay StartService", e))?;
+    let mut device = provider.connect(port)
+        .await
+        .map_err(|e| lockdown_error("diagnostics_relay TCP", e))?;
+    if ssl {
+        device.start_session(&provider.pairing_file, legacy)
+            .await
+            .map_err(|e| lockdown_error("diagnostics_relay TLS", e))?;
+    }
+    Ok(DiagnosticsRelayClient::new(device))
+}
+
+fn lockdown_error(stage: &str, error: IdeviceError) -> OpenError {
+    let denied = matches!(&error, IdeviceError::Socket(e)
+        if e.kind() == std::io::ErrorKind::PermissionDenied);
+    let reason = match error {
+        IdeviceError::Socket(e) => e.to_string(),
+        IdeviceError::InvalidHostID => "pairing rejected (InvalidHostID)".into(),
+        IdeviceError::DeviceLocked => "unlock the device and retry".into(),
+        other => other.to_string(),
+    };
+    OpenError { message: format!("{stage}: {reason}"), denied }
+}
+
+#[cfg(test)]
+mod pairing_tests {
+    use super::*;
+
+    #[test]
+    fn remote_round_trip_keeps_the_gateway() {
+        let bytes = RpPairingFile::generate("MiniWatts tests").to_bytes();
+        let target = Target::new("gateway.invalid:1234".into(), Pairing::parse(&bytes).unwrap());
+        assert!(matches!(target, Ok(Target::Remote(host, _)) if host == "gateway.invalid:1234"));
+    }
+
+    #[test]
+    fn lockdown_never_uses_a_remote_pairing_endpoint() {
+        // Synthetic parser inputs only. No socket is opened.
+        let mut dict = plist::Dictionary::new();
+        for key in ["DeviceCertificate", "HostCertificate", "RootCertificate",
+                    "HostPrivateKey", "RootPrivateKey"] {
+            dict.insert(key.to_string(), plist::Value::Data(vec![1, 2, 3]));
+        }
+        for key in ["HostID", "SystemBUID", "WiFiMACAddress"] {
+            dict.insert(key.to_string(), plist::Value::String("test".into()));
+        }
+        let mut bytes = Vec::new();
+        plist::to_writer_binary(&mut bytes, &dict).unwrap();
+        let target = |s: &str| Target::new(s.into(), Pairing::parse(&bytes).unwrap());
+        assert!(matches!(target("192.0.2.1"), Ok(Target::Lockdown(_))));
+        // The IPv4-mapped loopback route needs an IPv4 address; IPv6 and host:port are refused.
+        assert!(target("2001:db8::1").is_err());
+        assert!(target("gateway.invalid").is_err());
+        assert!(target("192.0.2.1:1234").is_err());
+    }
+
+    #[test]
+    fn permission_denial_keeps_the_failed_stage_and_errno() {
+        for stage in ["Lockdown TCP", "diagnostics_relay TCP"] {
+            let denied = std::io::Error::from_raw_os_error(1);
+            let error = lockdown_error(stage, IdeviceError::Socket(denied));
+            assert!(error.denied);
+            assert!(error.message.starts_with(stage));
+            assert!(error.message.contains("os error 1"));
+            assert!(!error.message.contains("pairing rejected"));
+        }
+    }
+
+    #[cfg(target_vendor = "apple")]
+    #[test]
+    fn socket_setup_failures_are_not_permission_denials() {
+        let failed = setup_error("bind to lo0", std::io::Error::from_raw_os_error(libc::EPERM));
+        let error = lockdown_error("Lockdown TCP", IdeviceError::Socket(failed));
+        assert!(!error.denied);
+        assert!(error.message.contains("bind to lo0") && error.message.contains("os error 1"));
+        assert!(set_int_option(-1, libc::IPPROTO_IPV6, libc::IPV6_BOUND_IF, 1, "bind to lo0").is_err());
+    }
+
+    /// The route itself, against a listener of our own on this machine. Below 49152: see
+    /// CLAUDE.md on listening in macOS's ephemeral range.
+    #[cfg(target_vendor = "apple")]
+    #[test]
+    fn the_loopback_route_reaches_an_ipv4_listener() {
+        let listener = (18_000..18_100)
+            .find_map(|port| std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, port)).ok())
+            .expect("a free port");
+        let port = listener.local_addr().unwrap().port();
+        let stream = loopback_connect(Ipv4Addr::LOCALHOST, port).unwrap();
+        let (accepted, _) = listener.accept().unwrap();
+        assert_eq!(accepted.peer_addr().unwrap().port(), stream.local_addr().unwrap().port());
+    }
+
+    #[test]
+    fn other_errors_are_not_permission_denials() {
+        let invalid = lockdown_error("Lockdown StartSession", IdeviceError::InvalidHostID);
+        assert!(!invalid.denied);
+        assert!(invalid.message.contains("pairing rejected"));
+        let refused = std::io::Error::from(std::io::ErrorKind::ConnectionRefused);
+        assert!(!lockdown_error("Lockdown TCP", IdeviceError::Socket(refused)).denied);
+        assert!(!OpenError::from("Permission denied".to_string()).denied);
+    }
+}
+
 pub struct Session {
     rt: tokio::runtime::Runtime,
-    endpoint: String,
-    pairing: RpPairingFile,
+    target: Arc<Target>,
     conn: Option<Conn>,
 }
 
@@ -83,7 +455,7 @@ fn is_unreachable(msg: &str) -> bool {
     .any(|k| m.contains(k))
 }
 
-async fn connect(endpoint: &str, pairing: &RpPairingFile) -> Res<Conn> {
+async fn connect_remote(endpoint: &str, pairing: &RpPairingFile) -> Res<Conn> {
     let stream = tokio::time::timeout(TCP_CONNECT_TIMEOUT, tokio::net::TcpStream::connect(endpoint))
         .await
         .map_err(|_| friendly(&format!("TCP connect {endpoint}"), "timed out"))?
@@ -137,7 +509,7 @@ async fn connect(endpoint: &str, pairing: &RpPairingFile) -> Res<Conn> {
     let diag = DiagnosticsRelayClient::connect_rsd(&mut adapter, &mut rsd)
         .await
         .map_err(|e| friendly("diagnostics_relay connect", e))?;
-    Ok(Conn { diag, adapter, _rpc: rpc })
+    Ok(Conn { diag, tunnel: Some(RemoteTunnel { adapter, _rpc: rpc }) })
 }
 
 async fn read_registry(conn: &mut Conn) -> Res<plist::Dictionary> {
@@ -145,7 +517,7 @@ async fn read_registry(conn: &mut Conn) -> Res<plist::Dictionary> {
         .diag
         .ioregistry(None, None, Some("IOPMPowerSource"))
         .await
-        .map_err(|e| friendly("IORegistry request", e))?;
+        .map_err(|e| format!("IORegistry request: {e}"))?;
     match d {
         Some(d) if !d.is_empty() => Ok(d),
         _ => Err("IORegistry request: IOPMPowerSource came back empty".into()),
@@ -153,7 +525,7 @@ async fn read_registry(conn: &mut Conn) -> Res<plist::Dictionary> {
 }
 
 impl Session {
-    fn new(endpoint: String, pairing: RpPairingFile) -> Res<Self> {
+    fn new(target: Target) -> Res<Self> {
         let rt = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
             .thread_name("mwrp-tokio")
@@ -164,16 +536,16 @@ impl Session {
             .enable_all()
             .build()
             .map_err(|e| friendly("tokio runtime", e))?;
-        Ok(Self { rt, endpoint, pairing, conn: None })
+        Ok(Self { rt, target: Arc::new(target), conn: None })
     }
 
-    fn ensure_connected(&mut self) -> Res<()> {
+    fn ensure_connected(&mut self) -> Result<(), OpenError> {
         if self.conn.is_some() {
             return Ok(());
         }
-        let (ep, pf) = (self.endpoint.clone(), self.pairing.clone());
+        let target = self.target.clone();
         let task = self.rt.spawn(async move {
-            tokio::time::timeout(OPEN_TIMEOUT, Box::pin(connect(&ep, &pf)))
+            tokio::time::timeout(OPEN_TIMEOUT, Box::pin(target.connect()))
                 .await
                 .map_err(|_| format!("connect: timed out after {}s", OPEN_TIMEOUT.as_secs()))?
         });
@@ -186,18 +558,20 @@ impl Session {
     }
 
     fn drop_conn(&mut self) {
-        if let Some(mut c) = self.conn.take() {
+        if let Some(c) = self.conn.take() {
             // Dropping inside the runtime lets the stream handles send their FINs.
             let task = self.rt.spawn(async move {
                 drop(c.diag);
-                let _ = c.adapter.close().await;
+                if let Some(mut tunnel) = c.tunnel {
+                    let _ = tunnel.adapter.close().await;
+                }
             });
             let _ = self.rt.block_on(task);
         }
     }
 
     fn read(&mut self) -> Res<Vec<u8>> {
-        self.ensure_connected()?;
+        self.ensure_connected().map_err(|e| e.message)?;
         let mut conn = self.conn.take().expect("connected");
         let task = self.rt.spawn(async move {
             let r = tokio::time::timeout(READ_TIMEOUT, Box::pin(read_registry(&mut conn)))
@@ -268,8 +642,24 @@ fn guarded<T>(err: *mut *mut c_char, fallback: T, f: impl FnOnce() -> Res<T>) ->
     }
 }
 
-/// Opens a session and connects immediately. `endpoint` is `host:port`; `pairing` is the
-/// RP pairing plist (XML or binary). Returns NULL and sets `*err` on failure.
+/// Validates the file offline before replacing a saved record. See miniwatts_rp.h.
+#[unsafe(no_mangle)]
+pub extern "C" fn mwrp_pairing_kind(pairing: *const u8, len: usize) -> c_int {
+    if pairing.is_null() || len == 0 {
+        return 0;
+    }
+    catch_unwind(|| {
+        let bytes = unsafe { std::slice::from_raw_parts(pairing, len) };
+        match Pairing::parse(bytes) {
+            Ok(Pairing::Remote(_)) => 1,
+            Ok(Pairing::Lockdown(_)) => 2,
+            Err(_) => 0,
+        }
+    })
+    .unwrap_or(0)
+}
+
+/// Opens a session and connects immediately. Returns NULL and sets `*err` on failure.
 #[unsafe(no_mangle)]
 pub extern "C" fn mwrp_session_open(
     endpoint: *const c_char,
@@ -277,6 +667,21 @@ pub extern "C" fn mwrp_session_open(
     pairing_len: usize,
     err: *mut *mut c_char,
 ) -> *mut Session {
+    mwrp_session_open_with_status(endpoint, pairing, pairing_len, std::ptr::null_mut(), err)
+}
+
+/// Like mwrp_session_open, with a separate permission flag for retry policy.
+#[unsafe(no_mangle)]
+pub extern "C" fn mwrp_session_open_with_status(
+    endpoint: *const c_char,
+    pairing: *const u8,
+    pairing_len: usize,
+    permission_denied: *mut c_int,
+    err: *mut *mut c_char,
+) -> *mut Session {
+    if !permission_denied.is_null() {
+        unsafe { *permission_denied = 0 };
+    }
     guarded(err, std::ptr::null_mut(), || {
         if endpoint.is_null() || pairing.is_null() || pairing_len == 0 {
             return Err("invalid arguments: endpoint and pairing data are required".into());
@@ -287,10 +692,14 @@ pub extern "C" fn mwrp_session_open(
             .trim()
             .to_string();
         let bytes = unsafe { std::slice::from_raw_parts(pairing, pairing_len) };
-        let pf = RpPairingFile::from_bytes(bytes)
-            .map_err(|e| friendly("pairing file is not a Remote Pairing plist", e))?;
-        let mut s = Session::new(ep, pf)?;
-        s.ensure_connected()?;
+        let target = Target::new(ep, Pairing::parse(bytes)?)?;
+        let mut s = Session::new(target)?;
+        s.ensure_connected().map_err(|e| {
+            if e.denied && !permission_denied.is_null() {
+                unsafe { *permission_denied = 1 };
+            }
+            e.message
+        })?;
         Ok(Box::into_raw(Box::new(s)))
     })
 }

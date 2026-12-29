@@ -15,6 +15,8 @@ crate-type = ["staticlib", "rlib"]
 idevice = { git = "https://github.com/jkcoxson/idevice.git", rev = "d32c8189c51c2789496b0768039419c3705498c3", default-features = false, features = ["ring", "remote_pairing", "rsd", "tcp", "tunnel_tcp_stack", "diagnostics_relay"] }
 tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "macros"] }
 plist = "1.8"
+# Direct socket control for the VPN-free Lockdown loopback route (see LoopbackTcpProvider).
+libc = "0.2"
 
 [profile.release]
 opt-level = "s"
