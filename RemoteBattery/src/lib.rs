@@ -21,18 +21,20 @@
 //!
 //! The C API is blocking: every session owns a private tokio runtime and every call
 //! `block_on`s it. A session keeps the tunnel and the diagnostics_relay client between
-//! reads; when a read fails the connection is dropped and the next read reconnects.
+//! reads; when a read fails the connection is dropped and the next read reconnects. Over
+//! Lockdown it also answers iOS's heartbeat, which its services depend on (see `Heartbeat`).
 //!
 //! Only existing pairings are used. A rejected record is an error, never a pairing prompt.
 
 use idevice::diagnostics_relay::DiagnosticsRelayClient;
+use idevice::heartbeat::HeartbeatClient;
 use idevice::pairing_file::PairingFile;
 use idevice::lockdown::LockdownClient;
 use idevice::provider::IdeviceProvider;
 use idevice::remote_pairing::{
     RemotePairingClient, RpPairingFile, RpPairingSocket, connect_tls_psk_tunnel_native,
 };
-use idevice::{IdeviceError, IdeviceService, RsdService};
+use idevice::{HeartbeatError, IdeviceError, IdeviceService, RsdService};
 use std::ffi::{CStr, CString, c_char, c_int};
 use std::net::Ipv4Addr;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -46,6 +48,11 @@ const READ_TIMEOUT: Duration = Duration::from_secs(10);
 /// a record, a RST); this only bounds one that swallows the SYN, so the next candidate is
 /// tried without waiting for the whole `OPEN_TIMEOUT`.
 const TCP_CONNECT_TIMEOUT: Duration = Duration::from_secs(4);
+
+/// iOS asks every ten seconds; three missed in a row and the connection is gone.
+const HEARTBEAT_TIMEOUT_SECS: u64 = 30;
+/// How long to wait for the first one before starting a service anyway.
+const FIRST_HEARTBEAT_WAIT: Duration = Duration::from_secs(3);
 
 type Res<T> = Result<T, String>;
 
@@ -138,12 +145,17 @@ impl Target {
         }
     }
 
-    async fn connect(&self) -> Result<Conn, OpenError> {
+    /// `heartbeat` is one still being answered from an earlier Lockdown connection. The one
+    /// returned has to live as long as the connection; Remote Pairing needs none.
+    async fn connect(
+        &self,
+        heartbeat: Option<Heartbeat>,
+    ) -> Result<(Conn, Option<Heartbeat>), OpenError> {
         match self {
-            Self::Remote(endpoint, pf) => connect_remote(endpoint, pf).await.map_err(Into::into),
+            Self::Remote(endpoint, pf) => Ok((connect_remote(endpoint, pf).await?, None)),
             Self::Lockdown(provider) => {
-                let diag = connect_lockdown(provider).await?;
-                Ok(Conn { diag, tunnel: None })
+                let (diag, heartbeat) = connect_lockdown(provider, heartbeat).await?;
+                Ok((Conn { diag, tunnel: None }, Some(heartbeat)))
             }
         }
     }
@@ -308,39 +320,129 @@ fn loopback_connect(device_ip: Ipv4Addr, port: u16) -> std::io::Result<std::net:
     Ok(stream)
 }
 
+/// Answers `com.apple.mobile.heartbeat` for as long as it lives.
+///
+/// iOS keeps the services of a network host only while that host holds this connection and
+/// answers it. Without one, a service's connection opens, finishes TLS and is closed before
+/// the first reply, which reads as "peer closed connection without sending TLS close_notify".
+/// The rule is per pairing record, not per connection: a heartbeat held by another program
+/// with the same record hides a missing one, and *closing* any of them ends every service of
+/// the record about ten seconds later. So it is kept across reconnects, not reopened with
+/// each. Measured by pymobiledevice3 on iOS 27.2: "The heartbeat" in its
+/// misc/understanding_idevice_protocol_layers.md.
+struct Heartbeat {
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl Heartbeat {
+    /// Returns once the first request has been answered, or after a short wait: an open
+    /// connection is what iOS looks for, so a slow first request is no reason to give up.
+    async fn start(mut client: HeartbeatClient) -> Result<Self, IdeviceError> {
+        let (first, answered) = tokio::sync::oneshot::channel();
+        let mut first = Some(first);
+        let task = tokio::spawn(async move {
+            loop {
+                let result = Self::answer(&mut client).await;
+                let ended = result.is_err();
+                if let Some(first) = first.take() {
+                    let _ = first.send(result);
+                }
+                if ended {
+                    return;
+                }
+            }
+        });
+        let heartbeat = Self { task };
+        match tokio::time::timeout(FIRST_HEARTBEAT_WAIT, answered).await {
+            Ok(Ok(Err(e))) => Err(e),
+            _ => Ok(heartbeat),
+        }
+    }
+
+    async fn answer(client: &mut HeartbeatClient) -> Result<(), IdeviceError> {
+        match client.get_marco(HEARTBEAT_TIMEOUT_SECS).await {
+            // "SleepyTime" announces sleep; the connection is still there to be answered.
+            Ok(_) | Err(IdeviceError::Heartbeat(HeartbeatError::SleepyTime)) => {
+                client.send_polo().await
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    fn is_alive(&self) -> bool {
+        !self.task.is_finished()
+    }
+}
+
+impl Drop for Heartbeat {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
 // Follow idevice's IdeviceService::connect sequence, keeping the failing stage.
 // A denied TCP connection tells us nothing about the validity of the pairing.
-async fn connect_lockdown(provider: &LoopbackTcpProvider) -> Result<DiagnosticsRelayClient, OpenError> {
+async fn connect_lockdown(
+    provider: &LoopbackTcpProvider,
+    heartbeat: Option<Heartbeat>,
+) -> Result<(DiagnosticsRelayClient, Heartbeat), OpenError> {
     let mut lockdown = LockdownClient::connect(provider)
         .await
         .map_err(|e| lockdown_error("Lockdown TCP", e))?;
     let legacy = lockdown.start_session(&provider.pairing_file)
         .await
         .map_err(|e| lockdown_error("Lockdown StartSession", e))?;
-    let (port, ssl) = lockdown.start_service(DiagnosticsRelayClient::service_name())
+    // Before any other service: iOS closes one that is started without it.
+    let heartbeat = match heartbeat {
+        Some(heartbeat) => heartbeat,
+        None => {
+            let device = start_service::<HeartbeatClient>("heartbeat", &mut lockdown, provider, legacy).await?;
+            Heartbeat::start(HeartbeatClient::new(device))
+                .await
+                .map_err(|e| lockdown_error("heartbeat", e))?
+        }
+    };
+    let device =
+        start_service::<DiagnosticsRelayClient>("diagnostics_relay", &mut lockdown, provider, legacy).await?;
+    Ok((DiagnosticsRelayClient::new(device), heartbeat))
+}
+
+/// Starts one service and connects to it. `name` is only for the error.
+async fn start_service<S: IdeviceService>(
+    name: &str,
+    lockdown: &mut LockdownClient,
+    provider: &LoopbackTcpProvider,
+    legacy: bool,
+) -> Result<idevice::Idevice, OpenError> {
+    let (port, ssl) = lockdown.start_service(S::service_name())
         .await
-        .map_err(|e| lockdown_error("diagnostics_relay StartService", e))?;
+        .map_err(|e| lockdown_error(&format!("{name} StartService"), e))?;
     let mut device = provider.connect(port)
         .await
-        .map_err(|e| lockdown_error("diagnostics_relay TCP", e))?;
+        .map_err(|e| lockdown_error(&format!("{name} TCP"), e))?;
     if ssl {
         device.start_session(&provider.pairing_file, legacy)
             .await
-            .map_err(|e| lockdown_error("diagnostics_relay TLS", e))?;
+            .map_err(|e| lockdown_error(&format!("{name} TLS"), e))?;
     }
-    Ok(DiagnosticsRelayClient::new(device))
+    Ok(device)
 }
 
 fn lockdown_error(stage: &str, error: IdeviceError) -> OpenError {
     let denied = matches!(&error, IdeviceError::Socket(e)
         if e.kind() == std::io::ErrorKind::PermissionDenied);
-    let reason = match error {
+    OpenError { message: format!("{stage}: {}", reason(error)), denied }
+}
+
+/// What went wrong, in words. idevice prints every socket error as "device socket io failed"
+/// and keeps the cause (an eof, a reset, a TLS alert) in the source, so take it from there.
+fn reason(error: IdeviceError) -> String {
+    match error {
         IdeviceError::Socket(e) => e.to_string(),
         IdeviceError::InvalidHostID => "pairing rejected (InvalidHostID)".into(),
         IdeviceError::DeviceLocked => "unlock the device and retry".into(),
         other => other.to_string(),
-    };
-    OpenError { message: format!("{stage}: {reason}"), denied }
+    }
 }
 
 #[cfg(test)]
@@ -411,6 +513,83 @@ mod pairing_tests {
         assert_eq!(accepted.peer_addr().unwrap().port(), stream.local_addr().unwrap().port());
     }
 
+    /// iOS closing a service connection that had opened, seen from the next read.
+    #[test]
+    fn a_closed_service_connection_says_how_it_closed() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let message = rt.block_on(async {
+            let (ours, mut theirs) = tokio::io::duplex(64 << 10);
+            let device = idevice::Idevice::new(Box::new(ours), "test");
+            let mut conn = Conn { diag: DiagnosticsRelayClient::new(device), tunnel: None };
+            let server = async move {
+                use tokio::io::AsyncReadExt;
+                let len = theirs.read_u32().await.unwrap() as usize;
+                theirs.read_exact(&mut vec![0; len]).await.unwrap();
+                // Dropped here: the request arrived and nothing answers it.
+            };
+            tokio::join!(read_registry(&mut conn), server).0.unwrap_err()
+        });
+        assert!(message.starts_with("IORegistry request: "));
+        assert!(message.contains("eof"), "{message}");
+    }
+
+    fn heartbeat_client() -> (HeartbeatClient, idevice::Idevice) {
+        let (ours, theirs) = tokio::io::duplex(64 << 10);
+        let client = HeartbeatClient::new(idevice::Idevice::new(Box::new(ours), "test"));
+        (client, idevice::Idevice::new(Box::new(theirs), "device"))
+    }
+
+    async fn send(device: &mut idevice::Idevice, message: plist::Dictionary) {
+        let mut xml = Vec::new();
+        plist::Value::Dictionary(message).to_writer_xml(&mut xml).unwrap();
+        device.send_raw(&(xml.len() as u32).to_be_bytes()).await.unwrap();
+        device.send_raw(&xml).await.unwrap();
+    }
+
+    async fn receive(device: &mut idevice::Idevice) -> plist::Dictionary {
+        let len = device.read_raw(4).await.unwrap();
+        let len = u32::from_be_bytes(len.try_into().unwrap()) as usize;
+        plist::from_bytes(&device.read_raw(len).await.unwrap()).unwrap()
+    }
+
+    fn command(name: &str) -> plist::Dictionary {
+        let mut message = plist::Dictionary::new();
+        message.insert("Command".into(), name.into());
+        if name == "Marco" {
+            message.insert("Interval".into(), 10.into());
+        }
+        message
+    }
+
+    #[test]
+    fn the_heartbeat_is_answered_until_the_device_closes_it() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            let (client, mut device) = heartbeat_client();
+            let start = tokio::spawn(Heartbeat::start(client));
+            for request in ["Marco", "Marco", "SleepyTime", "Marco"] {
+                send(&mut device, command(request)).await;
+                assert_eq!(receive(&mut device).await, command("Polo"), "after {request}");
+            }
+            let heartbeat = start.await.unwrap().unwrap();
+            assert!(heartbeat.is_alive());
+            drop(device);
+            while heartbeat.is_alive() {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        });
+    }
+
+    #[test]
+    fn a_heartbeat_closed_at_once_is_an_error() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            let (client, device) = heartbeat_client();
+            drop(device);
+            assert!(matches!(Heartbeat::start(client).await, Err(IdeviceError::Socket(_))));
+        });
+    }
+
     #[test]
     fn other_errors_are_not_permission_denials() {
         let invalid = lockdown_error("Lockdown StartSession", IdeviceError::InvalidHostID);
@@ -426,6 +605,8 @@ pub struct Session {
     rt: tokio::runtime::Runtime,
     target: Arc<Target>,
     conn: Option<Conn>,
+    /// Lockdown only. Outlives `conn`: see `Heartbeat` on what closing one does.
+    heartbeat: Option<Heartbeat>,
 }
 
 fn friendly(stage: &str, e: impl std::fmt::Display) -> String {
@@ -517,7 +698,7 @@ async fn read_registry(conn: &mut Conn) -> Res<plist::Dictionary> {
         .diag
         .ioregistry(None, None, Some("IOPMPowerSource"))
         .await
-        .map_err(|e| format!("IORegistry request: {e}"))?;
+        .map_err(|e| format!("IORegistry request: {}", reason(e)))?;
     match d {
         Some(d) if !d.is_empty() => Ok(d),
         _ => Err("IORegistry request: IOPMPowerSource came back empty".into()),
@@ -536,7 +717,7 @@ impl Session {
             .enable_all()
             .build()
             .map_err(|e| friendly("tokio runtime", e))?;
-        Ok(Self { rt, target: Arc::new(target), conn: None })
+        Ok(Self { rt, target: Arc::new(target), conn: None, heartbeat: None })
     }
 
     fn ensure_connected(&mut self) -> Result<(), OpenError> {
@@ -544,16 +725,18 @@ impl Session {
             return Ok(());
         }
         let target = self.target.clone();
+        let heartbeat = self.heartbeat.take().filter(Heartbeat::is_alive);
         let task = self.rt.spawn(async move {
-            tokio::time::timeout(OPEN_TIMEOUT, Box::pin(target.connect()))
+            tokio::time::timeout(OPEN_TIMEOUT, Box::pin(target.connect(heartbeat)))
                 .await
                 .map_err(|_| format!("connect: timed out after {}s", OPEN_TIMEOUT.as_secs()))?
         });
-        let c = self
+        let (conn, heartbeat) = self
             .rt
             .block_on(task)
             .map_err(|e| friendly("connect task", e))??;
-        self.conn = Some(c);
+        self.conn = Some(conn);
+        self.heartbeat = heartbeat;
         Ok(())
     }
 
@@ -570,7 +753,31 @@ impl Session {
         }
     }
 
+    /// Reads, and over Lockdown reads again when what failed was left from earlier: first the
+    /// service connection, which iOS closes when any heartbeat of this record does, then the
+    /// heartbeat, which a suspended app cannot answer. Only a failure with both of them new
+    /// is reported. Remote Pairing leaves that to the app, which picks a loopback again.
     fn read(&mut self) -> Res<Vec<u8>> {
+        let registry = loop {
+            let kept_conn = self.conn.is_some();
+            let kept_heartbeat = self.heartbeat.as_ref().is_some_and(Heartbeat::is_alive);
+            match self.read_once() {
+                Ok(registry) => break registry,
+                Err(e) if matches!(*self.target, Target::Remote(..)) => return Err(e),
+                Err(_) if kept_conn => {}
+                Err(_) if kept_heartbeat => self.heartbeat = None,
+                Err(e) => return Err(e),
+            }
+        };
+        let mut out = Vec::new();
+        plist::Value::Dictionary(registry)
+            .to_writer_xml(&mut out)
+            .map_err(|e| friendly("plist encode", e))?;
+        Ok(out)
+    }
+
+    /// One attempt. The connection is dropped when it fails.
+    fn read_once(&mut self) -> Res<plist::Dictionary> {
         self.ensure_connected().map_err(|e| e.message)?;
         let mut conn = self.conn.take().expect("connected");
         let task = self.rt.spawn(async move {
@@ -587,19 +794,10 @@ impl Session {
             }
             Err(e) => return Err(friendly("read task", e)),
         };
-        match r {
-            Ok(d) => {
-                let mut out = Vec::new();
-                plist::Value::Dictionary(d)
-                    .to_writer_xml(&mut out)
-                    .map_err(|e| friendly("plist encode", e))?;
-                Ok(out)
-            }
-            Err(e) => {
-                self.drop_conn();
-                Err(e)
-            }
+        if r.is_err() {
+            self.drop_conn();
         }
+        r
     }
 }
 

@@ -388,12 +388,18 @@ nonisolated final class RemoteBattery: @unchecked Sendable {
                     status = .ok
                 }
             case .failure(let message):
-                set(.failed(message), generation: generation)
                 // Pick again on the next pass rather than retrying the same session: a
                 // dropped tunnel is how a switch between the two loopbacks shows up. The
                 // remembered port is tried first, and only if it no longer answers is the
                 // port looked for again.
                 closeSession()
+                // A tunnel kept from an earlier read may have gone since, often while the
+                // app was suspended. That is not a failure to show: reconnect at once. Only
+                // a read on a fresh connection counts as one, which also means this cannot
+                // loop. A Lockdown read has already done this for itself, see `read` in
+                // lib.rs.
+                if kind == .remote, !reconnected { continue }
+                set(.failed(message), generation: generation)
             }
             _ = wake.wait(timeout: .now() + Self.interval)
         }

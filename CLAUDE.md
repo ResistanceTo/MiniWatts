@@ -802,6 +802,23 @@ runs over that path and returns all 48 keys.
   visible and continue standard sampling. Test with Wi-Fi on and no VPN; a loopback VPN is not
   needed. Needs an IPv4 Wi-Fi (or Personal Hotspot `bridge100`, untested) interface — pure
   cellular without a hotspot has no locally deliverable IPv4 and cannot reach lockdownd.
+- **Heartbeat.** iOS keeps the services of a network host only while the host holds a
+  `com.apple.mobile.heartbeat` connection and answers it. Without one the service connects,
+  finishes TLS and is closed before the first reply: "peer closed connection without sending
+  TLS close_notify", seen on iPhone18,4 / iOS 27.3.1. `connect_lockdown` opens the heartbeat
+  before `diagnostics_relay`. The rules are pymobiledevice3's, measured on iOS 27.2 (*The
+  heartbeat* in its `misc/understanding_idevice_protocol_layers.md`):
+  - They go by pairing record, not by connection. Another program answering a heartbeat with
+    the same record makes reads work without one here, so **a passing test proves nothing
+    unless nothing else uses that record**. That is the likely reason the first version,
+    which had no heartbeat, read all 48 keys.
+  - When any heartbeat of the record closes, iOS drops every service of the record about ten
+    seconds later. So `Session` keeps its heartbeat across reconnects; reopening it with each
+    would drop the new connection in turn. `Session::read` reconnects within the call and
+    reports only a failure with both the service and the heartbeat new.
+  - Remote Pairing's tunnel needs none.
+- idevice prints every socket error as "device socket io failed". `reason` in `lib.rs` takes
+  the cause from its source; use it instead of formatting an `IdeviceError` directly.
 - **Remote Pairing.** The gateway and port discovery notes below apply only to RP files.
 
 - **The loopback.** Remote Pairing refuses a connection from the device itself, so the

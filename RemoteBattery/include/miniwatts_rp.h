@@ -38,7 +38,8 @@ MWRPSession *_Nullable mwrp_session_open_with_status(const char *_Nonnull endpoi
 
 /// Reads IOPMPowerSource as an XML plist. 0 on success (*out / *out_len set, free with
 /// mwrp_free_bytes), -1 on failure (*err set). After a failure the connection is closed and
-/// the next call reconnects.
+/// the next call reconnects. Over Lockdown a connection left from an earlier read that turns
+/// out to be closed is reopened within the call.
 int32_t mwrp_session_read(MWRPSession *_Nonnull session,
                           uint8_t *_Nullable *_Nonnull out,
                           size_t *_Nonnull out_len,
