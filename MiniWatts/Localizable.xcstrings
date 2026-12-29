@@ -2869,12 +2869,12 @@
         }
       }
     },
-    "The activity starts while a charger is connected and MiniWatts is in front, refreshes while MiniWatts runs, and marks the reading paused once the app is suspended. Unplug with MiniWatts running and it ends two minutes later; unplug while it is suspended and it stays until MiniWatts runs again. Tap End on the activity to close it at any time." : {
+    "The activity starts while a charger is connected and MiniWatts is in front, and refreshes while MiniWatts is open. In the background iOS may stop it from updating, and the reading is then marked paused. Unplug with MiniWatts open and it ends two minutes later; unplug while it is suspended and it stays until MiniWatts runs again. Tap End on the activity to close it at any time." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "连接充电器且 MiniWatts 位于前台时会启动实时活动，并在 MiniWatts 运行期间持续刷新；App 被暂停后，读数会标记为已暂停。在 MiniWatts 运行时拔下充电器，两分钟后自动结束；如果拔下时 App 已被暂停，它会一直保留，直到 MiniWatts 再次运行。随时可以点实时活动上的“结束”把它关掉。"
+            "value" : "连接充电器且 MiniWatts 位于前台时会启动实时活动，并在 MiniWatts 打开期间持续刷新。进入后台后，iOS 可能不允许它更新，读数随后会标记为已暂停。在 MiniWatts 打开时拔下充电器，两分钟后自动结束；如果拔下时 App 已被挂起，它会一直保留，直到 MiniWatts 再次运行。随时可以点实时活动上的“结束”把它关掉。"
           }
         }
       }
@@ -3938,16 +3938,6 @@
         }
       }
     },
-    "Also use background location" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "同时使用后台定位"
-          }
-        }
-      }
-    },
     "Apply" : {
       "localizations" : {
         "zh-Hans" : {
@@ -4088,36 +4078,6 @@
         }
       }
     },
-    "Location: %@" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "定位：%@"
-          }
-        }
-      }
-    },
-    "Location: permission denied — allow it in the Settings app" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "定位：权限被拒绝 — 请在“设置”App 中允许"
-          }
-        }
-      }
-    },
-    "Location: running with the keep-alive" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "定位：随后台保活运行中"
-          }
-        }
-      }
-    },
     "Merged into snapshot" : {
       "localizations" : {
         "zh-Hans" : {
@@ -4248,16 +4208,6 @@
         }
       }
     },
-    "Silence alone keeps MiniWatts running, but iOS will not let an app that is only playing audio update its Live Activity, so the Lock Screen shows it paused. With this on, MiniWatts also receives coarse location updates (about 3 km, no GPS) while the background keep-alive runs, and stops them with it. Asks for location permission; while it runs the location arrow appears in the status bar. The location itself is not used or stored." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "仅靠静音只能让 MiniWatts 保持运行，但 iOS 不允许只在播放音频的 App 更新实时活动，锁屏上会显示为已暂停。开启后，后台保活运行期间 MiniWatts 还会接收低精度的位置更新（约 3 公里，不用 GPS），保活停止时一并停止。会请求定位权限；运行时状态栏会出现定位图标。位置信息本身不会被使用或保存。"
-          }
-        }
-      }
-    },
     "Status" : {
       "localizations" : {
         "zh-Hans" : {
@@ -4308,12 +4258,12 @@
         }
       }
     },
-    "Plays silence, mixed with whatever else is playing, so the readings, the paired battery gauge, the session and the Live Activity keep updating with the app in the background or the screen locked. It starts when you open MiniWatts with a charger connected, and stops five seconds after you unplug, or after three minutes plugged in without charging — full or held. iOS will not let it start from the background, so plugging in later needs MiniWatts opened once." : {
+    "Plays silence, mixed with whatever else is playing, so the readings, the paired battery gauge and the session recording carry on with the app in the background or the screen locked. The Live Activity may still show as paused: iOS can refuse updates from an app that is only playing audio. It starts when you open MiniWatts with a charger connected, and stops five seconds after you unplug, or after three minutes plugged in without charging — full or held. iOS will not let it start from the background, so plugging in later needs MiniWatts opened once." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "播放与其他音频混合的静音，让读数、配对读取的电量计、充电记录和实时活动在 App 处于后台或锁屏时继续更新。连接充电器时打开 MiniWatts 即开始；拔下充电器 5 秒后停止，接着充电器但三分钟没有在充（已充满或暂停充电）也会停止。iOS 不允许从后台启动，所以之后再插上充电器时，需要先打开一次 MiniWatts。"
+            "value" : "播放与其他音频混合的静音，让读数、配对读取的电量计和充电记录在 App 处于后台或锁屏时继续进行。实时活动仍可能显示为已暂停：iOS 可能拒绝只在播放音频的 App 更新它。连接充电器时打开 MiniWatts 即开始；拔下充电器 5 秒后停止，接着充电器但三分钟没有在充（已充满或暂停充电）也会停止。iOS 不允许从后台启动，所以之后再插上充电器时，需要先打开一次 MiniWatts。"
           }
         }
       }

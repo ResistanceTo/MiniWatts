@@ -908,9 +908,9 @@ runs over that path and returns all 48 keys.
 ## Background keep-alive while charging
 
 `Background/BackgroundKeepAlive.swift`. Without it the app is suspended seconds after it
-leaves the screen, and the tick, the HID reads, Remote Pairing, the session and the Live
-Activity all stop with it — the activity goes stale and an unplug is only noticed on the
-next launch. It loops one second of generated 8 kHz silence through an `AVAudioPlayer` on
+leaves the screen, and the tick, the HID reads, the paired battery reads and the session
+all stop with it, and an unplug is only noticed on the next launch. It does not help the
+Live Activity (below). It loops one second of generated 8 kHz silence through an `AVAudioPlayer` on
 a `.playback` + `.mixWithOthers` session at volume 0 (the `audio` background mode was
 already declared for the floating meter).
 
@@ -942,13 +942,11 @@ already declared for the floating meter).
   "Client is not permitted to update activity", and the Lock Screen shows it paused once
   the stale date passes. A `beginBackgroundTask` around the update does not help
   (runningboardd marks it inactive: "start-time-defining assertions exist").
-- `Background/BackgroundLocation.swift` is the optional second reason: coarse location
-  (`kCLLocationAccuracyThreeKilometers`, `distanceFilter` 3 km,
-  `pausesLocationUpdatesAutomatically = false`, `allowsBackgroundLocationUpdates`,
-  `showsBackgroundLocationIndicator`) started from a foreground tick while the keep-alive
-  runs and stopped on the tick it stops. When In Use permission, `location` in
-  `UIBackgroundModes`, purpose string in `Info.plist` + `InfoPlist.xcstrings`. Setting:
-  "Also use background location", default off, key `useBackgroundLocationWhileCharging`.
+  **So a Live Activity does not move in the background, and that is accepted.** Coarse
+  background location was tried as a second reason to run, and removed: it was reported to
+  work on an iPhone18,1 but did not on an iPhone18,4, and a battery app has no business
+  asking where the phone is. Do not bring it back. The floating meter is the glance that
+  moves.
 
 ## Charge forecast
 

@@ -12,7 +12,6 @@ struct RootView: View {
     @State private var liveActivity = ChargeActivityController()
     @State private var widgets = WidgetPublisher()
     private let keepAlive = BackgroundKeepAlive.shared
-    private let backgroundLocation = BackgroundLocation.shared
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -56,7 +55,7 @@ struct RootView: View {
             // stops updating views once the app is off screen, and off screen is
             // exactly where the floating meter earns its keep. Each consumer
             // throttles itself; this only hands over the reading.
-            monitor.onTick = { [liveActivity, widgets, floatingMeter, keepAlive, backgroundLocation] snapshot in
+            monitor.onTick = { [liveActivity, widgets, floatingMeter, keepAlive] snapshot in
                 let reading = ChargeReading(snapshot)
                 let isForeground = UIApplication.shared.applicationState == .active
                 floatingMeter.render(snapshot: snapshot,
@@ -73,9 +72,6 @@ struct RootView: View {
                 let stopped = keepAlive.sync(snapshot,
                                              isForeground: isForeground,
                                              floatingMeterRunning: floatingMeter.isRunning)
-                // Location rides on the keep-alive: started with it, stopped with it.
-                backgroundLocation.sync(keepAliveRunning: keepAlive.isRunning,
-                                        isForeground: isForeground)
                 if stopped != nil, !isForeground, !floatingMeter.isRunning {
                     // Nothing keeps the process running any more: stop the tick the
                     // way backgrounding normally does, before iOS suspends it mid-read.

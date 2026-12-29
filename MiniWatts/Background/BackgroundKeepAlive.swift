@@ -7,9 +7,11 @@ import UIKit
 /// silence through a mixable playback session.
 ///
 /// Without it the app is suspended a few seconds after it leaves the screen, and with
-/// it the tick, the HID sensors, the Remote Pairing reads, the session recording and
-/// the Live Activity all stop. The Live Activity then sits on a stale reading, and an
-/// unplug that happens meanwhile is only noticed the next time the app runs.
+/// it the tick, the HID sensors, the paired battery reads and the session recording all
+/// stop, and an unplug that happens meanwhile is only noticed the next time the app runs.
+///
+/// It does not keep the Live Activity moving: iOS 27.3 refuses updates from a process
+/// that is only playing background media, so the activity still shows as paused.
 ///
 /// Silence is the cheapest way to stay running that a sideloaded app has. The `audio`
 /// background mode is already declared for the floating meter; `.mixWithOthers` means

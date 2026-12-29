@@ -92,9 +92,9 @@ meter includes the adapter and cable losses, so those figures describe different
 in the power path and should not be expected to match.
 
 Widgets refresh when iOS decides to, usually every 15 to 60 minutes, and each one shows
-when its numbers were taken. The Live Activity only updates while MiniWatts is running;
-once the app is suspended it shows the reading as paused. Neither can be made to update
-once a second — that budget is the system's to spend, not the app's.
+when its numbers were taken. The Live Activity only updates while MiniWatts is open;
+in the background iOS may stop it, and it then shows the reading as paused. Neither can be
+made to update once a second — that budget is the system's to spend, not the app's.
 
 For a reading that does move once a second while you are in another app, open the
 floating meter from Settings: a small Picture in Picture window that keeps MiniWatts
