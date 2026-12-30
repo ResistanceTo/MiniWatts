@@ -14,6 +14,7 @@ import Foundation
 /// Names seen on recent iPhones (they vary by model, so nothing here is hardcoded
 /// as required — see `SensorCatalog` for the classification):
 ///   Charger VQ0u / IQ0u    USB-C input voltage / current
+///   Charger QQ0u           second USB-C input current path (iPhone 18 Pro, > 30 W)
 ///   Charger VQ1u / IQ1u    wireless (MagSafe) input voltage / current
 ///   Charger IQ0B           current delivered into the battery
 ///   Charger VQ0l, PMU VP0u battery-side voltage

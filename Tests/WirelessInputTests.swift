@@ -50,6 +50,33 @@ struct WirelessInputTests {
         let wired = snapshot(wireless: false, usb: (9, 2.5))
         expect(wired.inputWatts, 22.5)
         expect(wired.inputTelemetry, nil)
+
+        // Issue #16, iPhone19,7 at 45 W: IQ0u reads one path, QQ0u the other.
+        // Raw dump: VQ0u 14.296/14.282, IQ0u 1.513 x2, QQ0u 1.359/1.428.
+        var dualSensors = [
+            HIDSensors.Reading(name: "Charger VQ0l", kind: .voltage, value: 4.25, key: "VQ0l", index: 0),
+            HIDSensors.Reading(name: "Charger IQ0B", kind: .current, value: 4.564, key: "IQ0B", index: 1),
+            HIDSensors.Reading(name: "Charger VQ0u", kind: .voltage, value: 14.296, key: "VQ0u", index: 2),
+            HIDSensors.Reading(name: "Charger VQ0u", kind: .voltage, value: 14.282, key: "VQ0u", index: 3),
+            HIDSensors.Reading(name: "Charger IQ0u", kind: .current, value: 1.513, key: "IQ0u", index: 4),
+            HIDSensors.Reading(name: "Charger IQ0u", kind: .current, value: 1.513, key: "IQ0u", index: 5),
+            HIDSensors.Reading(name: "Charger QQ0u", kind: .current, value: 1.359, key: "QQ0u", index: 6),
+            HIDSensors.Reading(name: "Charger QQ0u", kind: .current, value: 1.428, key: "QQ0u", index: 7),
+        ]
+        let dualRegistry: [String: Any] = [
+            "ExternalConnected": true, "IsCharging": true,
+            "AdapterDetails": ["IsWireless": false, "Watts": 45, "Description": "pd charger",
+                               "Current": 3000, "Voltage": 15000],
+        ]
+        let dual = PowerSnapshot(date: now, registry: dualRegistry, sensors: dualSensors)
+        expect(String(format: "%.3f", dual.usbInputCurrent ?? 0), "2.906")
+        expect(String(format: "%.2f", dual.inputWatts ?? 0), "41.53")
+
+        // QQ0u absent: the old single-path product is untouched.
+        dualSensors.removeAll { $0.key == "QQ0u" }
+        let single = PowerSnapshot(date: now, registry: dualRegistry, sensors: dualSensors)
+        expect(String(format: "%.3f", single.usbInputCurrent ?? 0), "1.513")
+        expect(String(format: "%.2f", single.inputWatts ?? 0), "21.62")
         print("ok")
     }
 }

@@ -163,6 +163,9 @@ nonisolated struct PowerSnapshot: @unchecked Sendable {
     private let zoneHottest: [ThermalZone: HIDSensors.Reading]
     /// Whether the HID cell-current rail is the figure to use (see `batteryWatts`).
     private let railCurrentPreferred: Bool
+    /// Whether a second USB-C input current sensor (`QQ0u`) was found and added to
+    /// `usbInputCurrent`. When true the half-reading caution no longer applies.
+    private let countsAuxInputCurrent: Bool
     /// Set by `PowerMonitor` after a short debounce. Standalone reads (widgets,
     /// Shortcuts) leave this nil and use the sensor evidence directly.
     private var holdStateOverride: ChargeHoldState?
@@ -230,6 +233,14 @@ nonisolated struct PowerSnapshot: @unchecked Sendable {
 
         let usbVoltage = sensor("VQ0u", "Charger VQ0u") ?? rail(.voltage, ["VQ0u"])
         let usbCurrent = sensor("IQ0u", "Charger IQ0u") ?? rail(.current, ["IQ0u"])
+        // On iPhone19,x above ~30 W the USB-C input splits across two current-sense
+        // channels: `IQ0u` reports one and `QQ0u` the other (issue #16: 1.513 A + ~1.39 A
+        // against a 2.99 A meter reading). Add the second only when the port is live on a
+        // wired charger and the reading is plausible; elsewhere `QQ0u` is absent or zero.
+        let auxUSBInputCurrent = readings.first { $0.key == "QQ0u" && $0.kind == .current }?.value
+        let countsAux = externalConnected && (usbVoltage ?? 0) > 0.5 && usbCurrent != nil
+            && (auxUSBInputCurrent.map { $0 > 0.05 && $0 < 20 } ?? false)
+        let combinedUSBCurrent = usbCurrent.map { $0 + (countsAux ? (auxUSBInputCurrent ?? 0) : 0) }
         // Matched on the rail rather than the full name: "Q1u" is the charge IC's
         // second upstream port, which is where the wireless coil lands. Naming varies
         // between phone models, and a current sensor for this rail may not exist at
@@ -242,14 +253,15 @@ nonisolated struct PowerSnapshot: @unchecked Sendable {
             ?? rail(.voltage, ["VQ0l", "VP0u"])
 
         usbInputVoltage = usbVoltage
-        usbInputCurrent = usbCurrent
+        usbInputCurrent = combinedUSBCurrent
+        countsAuxInputCurrent = countsAux
         wirelessInputVoltage = coilVoltage
         wirelessInputCurrent = coilCurrent
         batteryRailVoltage = cellVoltage
         batteryRailCurrent = cellCurrent
 
         let sensedInputWatts: Double?
-        if let voltage = usbVoltage, let current = usbCurrent, voltage > 0.5 {
+        if let voltage = usbVoltage, let current = combinedUSBCurrent, voltage > 0.5 {
             sensedInputWatts = voltage * current
         } else if let voltage = coilVoltage, let current = coilCurrent, voltage > 0.5 {
             sensedInputWatts = voltage * current
@@ -559,6 +571,7 @@ nonisolated struct PowerSnapshot: @unchecked Sendable {
     /// would come and go with it.
     var mayReadHalfInput: Bool {
         guard Self.readsHalfAtHighPower, externalConnected, !adapterIsWireless,
+              !countsAuxInputCurrent,
               let watts = activeProfile?.watts ?? negotiatedContract?.watts else { return false }
         return watts > 30
     }

@@ -136,6 +136,7 @@ nonisolated enum SensorCatalog {
     private static let labels: [String: LocalizedStringResource] = [
         "Charger VQ0u": "USB-C input voltage",
         "Charger IQ0u": "USB-C input current",
+        "Charger QQ0u": "USB-C input current (second path)",
         "Charger VQ1u": "Wireless input voltage",
         "Charger IQ1u": "Wireless input current",
         "Charger VQ0l": "Battery rail voltage",
