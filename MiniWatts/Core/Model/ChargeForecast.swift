@@ -33,6 +33,9 @@ nonisolated struct ChargeForecast: Hashable, Sendable {
     /// What the rate was measured over, so the page can say.
     let measuredRise: Int
     let measuredSpan: TimeInterval
+    /// Set when the rate came from the gauge's mAh through Remote Pairing: the charge
+    /// gained over `measuredSpan`.
+    let measuredMilliampHours: Int?
 
     /// The level beyond which the rest of the charge is modelled, not measured.
     static let taperStart = 80
@@ -67,10 +70,55 @@ nonisolated struct ChargeForecast: Hashable, Sendable {
         percent = last.percent
         reachedAt = last.date
         secondsPerUnit = span / Self.units(from: first.percent, to: last.percent)
-        let steps = zip(levelChanges, levelChanges.dropFirst()).map { $1.percent - $0.percent }.filter { $0 > 0 }
-        step = steps.min() ?? 1
+        step = Self.step(in: levelChanges.map(\.percent))
         measuredRise = rise
         measuredSpan = span
+        measuredMilliampHours = nil
+    }
+
+    /// A forecast from the gauge's own count (Remote Pairing), oldest first: the level
+    /// iOS shows, the mAh, and the mAh as a share of the full charge at each registry
+    /// update. Needs a rise and a minute.
+    ///
+    /// Only the rate comes from the mAh. Where the battery stands comes from the level,
+    /// because the two are different scales (see `PowerSnapshot.rawChargePercent`) and
+    /// 80 and 100 % mean the ones on the status bar: counted on the mAh scale, a phone
+    /// reading 80 % was still two points short of it. The measured stretch is placed so
+    /// that it ends at the level, and read against the weight there, so a rate measured
+    /// past 80 % is not mistaken for the full rate either.
+    init?(milliampHourSamples samples: [(date: Date, level: Int, rawPercent: Double, milliampHours: Int)]) {
+        guard samples.count >= 2, let first = samples.first, let last = samples.last else { return nil }
+        let span = last.date.timeIntervalSince(first.date)
+        let rise = last.rawPercent - first.rawPercent
+        guard span >= 60, rise > 0 else { return nil }
+        percent = last.level
+        // The first sample at this level. When that is the oldest one here the level
+        // arrived some time before it, so the time taken off is a little short.
+        let arrival = samples.lastIndex { $0.level != last.level }.map { $0 + 1 } ?? 0
+        reachedAt = samples[arrival].date
+        step = Self.step(in: samples.map(\.level))
+        secondsPerUnit = span / Self.units(from: Double(last.level) - rise, to: Double(last.level))
+        measuredRise = Int(rise.rounded())
+        measuredSpan = span
+        measuredMilliampHours = last.milliampHours - first.milliampHours
+    }
+
+    /// The smallest rise between neighbouring levels, or 1 when there was none.
+    private static func step(in levels: [Int]) -> Int {
+        zip(levels, levels.dropFirst()).map { $1 - $0 }.filter { $0 > 0 }.min() ?? 1
+    }
+
+    /// Weighted units between two fractional levels.
+    private static func units(from start: Double, to end: Double) -> Double {
+        guard end > start else { return 0 }
+        var total = 0.0
+        var level = start
+        while level < end {
+            let next = min(end, level.rounded(.down) + 1)
+            total += (next - level) * weight(Int(level.rounded(.down)))
+            level = next
+        }
+        return total
     }
 
     /// Seconds from `now` until the level reads `target`, or 0 once it does.

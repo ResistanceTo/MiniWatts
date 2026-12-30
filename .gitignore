@@ -5,3 +5,5 @@ DerivedData/
 xcuserdata/
 *.ipa
 *.xcarchive
+RemoteBattery/target/
+RemoteBattery/lib/

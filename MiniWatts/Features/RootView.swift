@@ -11,6 +11,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var liveActivity = ChargeActivityController()
     @State private var widgets = WidgetPublisher()
+    private let keepAlive = BackgroundKeepAlive.shared
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -54,8 +55,9 @@ struct RootView: View {
             // stops updating views once the app is off screen, and off screen is
             // exactly where the floating meter earns its keep. Each consumer
             // throttles itself; this only hands over the reading.
-            monitor.onTick = { [liveActivity, widgets, floatingMeter] snapshot in
+            monitor.onTick = { [liveActivity, widgets, floatingMeter, keepAlive] snapshot in
                 let reading = ChargeReading(snapshot)
+                let isForeground = UIApplication.shared.applicationState == .active
                 floatingMeter.render(snapshot: snapshot,
                                      thermalState: monitor.thermal.state,
                                      temperatureUnit: monitor.temperatureUnit)
@@ -63,8 +65,19 @@ struct RootView: View {
                                   selectedMetric: monitor.liveActivityMetric,
                                   temperatureUnit: monitor.temperatureUnit,
                                   enabled: monitor.showsLiveActivityWhileCharging,
-                                  isForeground: UIApplication.shared.applicationState == .active)
+                                  isForeground: isForeground)
                 widgets.publish(reading, lastSession: monitor.sessions.first)
+                // After the Live Activity has been told about an unplug, so its end goes
+                // out before the process can be suspended.
+                let stopped = keepAlive.sync(snapshot,
+                                             isForeground: isForeground,
+                                             floatingMeterRunning: floatingMeter.isRunning)
+                if stopped != nil, !isForeground, !floatingMeter.isRunning {
+                    // Nothing keeps the process running any more: stop the tick the
+                    // way backgrounding normally does, before iOS suspends it mid-read.
+                    monitor.pause()
+                    widgets.flush(reading, lastSession: monitor.sessions.first)
+                }
             }
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
@@ -79,7 +92,9 @@ struct RootView: View {
                 // Unless the floating meter is up: PiP keeps the process running, so
                 // the sensors can still be read, the window keeps a live number on
                 // screen and the charge is recorded through a locked screen.
-                if !floatingMeter.isRunning {
+                // And the same while a charge is being watched in the background:
+                // `BackgroundKeepAlive` holds the process up until the charger comes out.
+                if !floatingMeter.isRunning, !keepAlive.isRunning {
                     monitor.pause()
                 }
                 // Last chance to leave the widget something fresh to fall back on.

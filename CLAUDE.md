@@ -769,6 +769,185 @@ they show what the sensors returned.
   floating meter gets it in `FloatingMeterData`. Shortcuts' Get Reading has its own unit
   parameter and is not affected.
 
+## Paired battery readings (Lockdown and Remote Pairing)
+
+Optional, off by default. The sandbox's two `IOPMPowerSource` keys are
+not the end of it: lockdown's `diagnostics_relay` returns the whole entry (48 keys on
+iPhone18,1 / iOS 27.3: `BatteryData.AppleRawCurrentCapacity` in mAh, `Voltage`,
+`InstantAmperage`, `CycleCount`, `ChargerData`, `PowerTelemetryData`…), and an app can
+reach it on its own phone through a loopback. The observations above are from the
+Remote Pairing transport. Direct Lockdown needs no VPN: a plain connect to the phone's own
+lockdownd port is refused by the sandbox (`EPERM`), so `LoopbackTcpProvider` reaches it over
+`lo0` instead (see below). Verified on hardware (iPhone18,4, iOS 27.3.1): the full
+diagnostics_relay session — StartSession, StartService, the service-port TLS, the reads —
+runs over that path and returns all 48 keys.
+
+- **Import and selection.** `BatteryPairingFile` reads at most 256 KiB plus one byte
+  and uses `mwrp_pairing_kind` to identify an existing idevice_pair record offline.
+  Validate before replacing the single record. The stored format selects the transport.
+  A successful import says nothing about service availability. Connected requires an
+  `IOPMPowerSource` read with fields beyond the local pair. No pairing prompts.
+- **Lockdown.** `LocalWiFiAddress` selects a native IPv4 address of this device on a current
+  Wi-Fi interface. Rust connects through `LoopbackTcpProvider` (in `lib.rs`), not idevice's
+  `TcpProvider`: the sandbox denies a direct connect to the phone's own lockdownd on 62078,
+  so the provider opens an `AF_INET6` dual-stack socket bound to `lo0` (`IPV6_BOUND_IF`) and
+  connects to the device's own address as an IPv4-mapped IPv6 destination (`::ffff:a.b.c.d`),
+  never `127.0.0.1` — lockdownd on iOS 26.4+ rejects a loopback-sourced peer. The same
+  provider serves every port lockdown hands out, so StartService and the diagnostics_relay
+  TLS socket ride the same lo0 path. A socket option that cannot be set is an error of its
+  own (`setup_error`), never kind `PermissionDenied`: that kind means iOS refused the
+  connection, and it pauses automatic retries. The technique is reimplemented from the public
+  ldprobe / SideKite description (AGPL; no ldprobe code is used; see `NOTICE`). The RP endpoint, gateway discovery and
+  RSD tunnel are never used for this record. If iOS refuses the connection, leave the error
+  visible and continue standard sampling. Test with Wi-Fi on and no VPN; a loopback VPN is not
+  needed. Needs an IPv4 Wi-Fi (or Personal Hotspot `bridge100`, untested) interface — pure
+  cellular without a hotspot has no locally deliverable IPv4 and cannot reach lockdownd.
+- **Heartbeat.** iOS keeps the services of a network host only while the host holds a
+  `com.apple.mobile.heartbeat` connection and answers it. Without one the service connects,
+  finishes TLS and is closed before the first reply: "peer closed connection without sending
+  TLS close_notify", seen on iPhone18,4 / iOS 27.3.1. `connect_lockdown` opens the heartbeat
+  before `diagnostics_relay`. The rules are pymobiledevice3's, measured on iOS 27.2 (*The
+  heartbeat* in its `misc/understanding_idevice_protocol_layers.md`):
+  - They go by pairing record, not by connection. Another program answering a heartbeat with
+    the same record makes reads work without one here, so **a passing test proves nothing
+    unless nothing else uses that record**. That is the likely reason the first version,
+    which had no heartbeat, read all 48 keys.
+  - When any heartbeat of the record closes, iOS drops every service of the record about ten
+    seconds later. So `Session` keeps its heartbeat across reconnects; reopening it with each
+    would drop the new connection in turn. `Session::read` reconnects within the call and
+    reports only a failure with both the service and the heartbeat new.
+  - Remote Pairing's tunnel needs none.
+- idevice prints every socket error as "device socket io failed". `reason` in `lib.rs` takes
+  the cause from its source; use it instead of formatting an `IdeviceError` directly.
+- **Remote Pairing.** The gateway and port discovery notes below apply only to RP files.
+
+- **The loopback.** Remote Pairing refuses a connection from the device itself, so the
+  connection has to come back to the phone from another address. Surge's old
+  `[IP Rewrite] reflect` did that and has been removed from Surge; what replaces it is
+  Surge loopback modules. Two hosts, tried in turn (`RemoteBattery.autoHosts`):
+  - `10.7.0.1` — Surge iOS running, with a WireGuard loopback module: a second,
+    self-connected WireGuard peer hands the connection to the system
+    (`peer-passthrough-ports`). With Surge iOS paused behind a Surge Mac gateway, the
+    gateway's relay answers for the same address.
+  - `rp.loop` — the gateway resolving the name to a fake IP and forwarding DIRECT to the
+    phone's LAN address, same port.
+  Every one of them passes the whole 49152–65535 range through unchanged.
+- **The port is the system's, not ours.** Remote Pairing listened on 49152 for a long
+  time and moved to 56687 with iOS 27.3 (24C69); an update or a restart can move it
+  again. So it is discovered (`mwrp_discover` in `lib.rs`, called by
+  `RemoteBattery.discoverEndpoint`):
+  1. the remembered port (`remotePairingLastAutoEndpoint`, stored as host:port as soon
+     as a port answers the hello), through each host — milliseconds;
+  2. only if that does not answer: every port from 49152 up that accepts a connect on
+     **127.0.0.1** (48 at a time, 300 ms each, about half a second to two seconds), each
+     then checked through the hosts.
+  Ports are listed on 127.0.0.1 because a proxy's TUN accepts every TCP connect to
+  `10.7.0.1`, so probing there shows every port open. A candidate counts only when an
+  RPPairing hello (`"RPPairing"` + u16 BE length + the handshake JSON) sent through the
+  loopback is answered with the `RPPairing` magic; the hello is the unauthenticated first
+  step of pair-verify and changes nothing. After that the session's own pair-verify is
+  the real test.
+  - When the scan runs: only when the remembered port does not answer the hello (or none
+    is remembered yet). 49152 is not tried on its own; it is found by the scan like any
+    other port.
+    remotepairingdeviced keeps its port until it restarts — in practice, until the phone
+    does — so a network change does not scan (it only reconnects, through whichever host
+    answers), and an open that fails after the hello keeps the port remembered. The port
+    is remembered as soon as it answers, before the open. A scan that finds nothing backs
+    off 1 → 2 → … → 15 min; a launch, a settings change or a success resets that, and the
+    remembered port is still tried on every ten-second retry in between.
+  - A custom endpoint with a port is used exactly as typed and never replaced; a host
+    without a port gets the port discovered. A stored `10.7.0.1:49152` from builds before
+    automatic selection is cleared once (`remotePairingEndpointAutoMigrated`).
+  - The status row and Raw data show the host:port in use; *Finding the Remote Pairing
+    port…* while discovering.
+  - The dynamic tunnel port is dialled on the **same peer address** as the first
+    connection (`peer_addr()` + `set_port`). Through the gateway that address is the
+    fake 198.18.x.x one, so the tunnel goes through the gateway as well. Do not resolve
+    the name again or connect to anything else.
+  - Testing from a Mac: never listen on 49152–65535 there. It is macOS's ephemeral port
+    range, and holding it takes the Mac's networking down.
+
+- `RemoteBattery/` — Rust static library (idevice pinned to d32c818). Blocking C API,
+  private tokio runtime per session. The RP path runs pair-verify → `create_tcp_listener` → TLS-PSK
+  tunnel → software TCP → RSD → `diagnostics_relay` → `IORegistry(EntryClass:
+  IOPMPowerSource)`, returned as an XML plist. The session keeps the tunnel between reads
+  and drops it on the first error; the next read reconnects. **Only pair-verify**, never
+  pair-setup. `build-ios.sh` builds `lib/ios/libminiwatts_rp.a` (ignored by git;
+  `build-ipa.sh` runs it first); `src/bin/mwrp-test.rs` drives the same API on Linux.
+  The simulator build does not link it (`OTHER_LDFLAGS[sdk=iphoneos*]`) and
+  `RemoteBattery.swift` compiles the calls out there.
+- `Core/Sensors/RemoteBattery.swift` — its own thread, a read every 10 s, status enum,
+  pairing file in Application Support with `completeUntilFirstUserAuthentication` (see
+  *Background keep-alive*). `SensorProbe` merges the
+  latest reading if it is ≤ 60 s old; the sandbox's own keys win, and when the two
+  disagree about `ExternalConnected` the remote's momentary keys are dropped.
+- The remote `Voltage`/`InstantAmperage` trail the HID rails by 15–20 s
+  (`UpdateTime`). `PowerSnapshot` therefore takes the rail first and the registry only
+  where the rail is missing or reads exactly 0 A on battery — which turns discharge power
+  from the %-rate estimate into a measurement.
+- With mAh available, `PowerMonitor.updatePreciseRate` replaces the %-rate and the
+  forecast with ΔmAh/Δt × mean voltage over the last five minutes, timed by `UpdateTime`.
+- **mAh over full mAh is not the level.** iOS shows `CurrentCapacity`, on a scale of its
+  own: a Mac read 3929 of 5022 mAh, 78.2 %, at a level of 80 %. So the page shows the level
+  and prints the mAh beside it, and the forecast takes only its rate from the mAh
+  (`rawChargePercent`) and counts from the level. The gap has not been measured on an iPhone.
+- **Raw data's copy hides serial numbers** (`RawDataPrivacy`), because dumps are pasted into
+  public issues. The full entry has the battery's `Serial` and the charger's `SerialString`,
+  the latter nested in `AdapterDetails` and `AppleRawAdapterDetails`; `ManufacturerData` goes
+  with them. The charger's was in dumps before Remote Pairing too, wherever powerd gives one.
+  The page itself still shows everything.
+
+- Wireless input comes from `PowerTelemetryData.SystemPowerIn` (`PowerSnapshot.inputTelemetry`):
+  used only on a wireless charger with no coil current sensor, and only while `UpdateTime` is
+  under 60 s old. It trails the cell rail by 15–20 s, so efficiency and load + loss compare it
+  with the telemetry's own `BatteryPower`. Without Remote Pairing wireless input stays nil.
+- The Battery panel's "full in" uses `ChargeForecast` alone while charging over Remote
+  Pairing. The gauge's `TimeRemaining` read 46 min at both 15 % and 27 %.
+
+## Background keep-alive while charging
+
+`Background/BackgroundKeepAlive.swift`. Without it the app is suspended seconds after it
+leaves the screen, and the tick, the HID reads, the paired battery reads and the session
+all stop with it, and an unplug is only noticed on the next launch. It does not help the
+Live Activity (below). It loops one second of generated 8 kHz silence through an `AVAudioPlayer` on
+a `.playback` + `.mixWithOthers` session at volume 0 (the `audio` background mode was
+already declared for the floating meter).
+
+- **Starts** only from a tick with a charger connected and the app in front (or the
+  floating meter up): iOS refuses to begin playback from a suspended app, so a charger
+  connected while suspended is picked up on the next launch. Retried every 10 s if refused.
+- **Stops** 5 s after `externalConnected` goes false (foreground or not); in the
+  background, after 3 min plugged in but not taking charge (full, held, refused); or when
+  switched off. On a background stop `RootView` pauses the monitor and flushes the widget
+  itself, and `stop()` takes an 8 s background task so the Live Activity's end and the
+  session save finish before suspension. It runs after `liveActivity.sync` on the tick for
+  the same reason.
+- `scenePhase == .background` no longer pauses the monitor while it runs. The floating
+  meter and the keep-alive share the audio session; neither deactivates it while the other
+  is running.
+- Interruptions (a call, a non-mixable app) set `.interrupted`; playback is resumed on
+  `.ended` or on a later tick. A media-services reset rebuilds the player.
+- The pairing file is now `completeUntilFirstUserAuthentication` (was `complete`), so a
+  tunnel that drops while locked can be rebuilt; existing files are relaxed at
+  `RemoteBattery.start()`.
+- While a fresh Remote Pairing reading exists, `SensorProbe` reads only `BatteryInstalled`
+  and `ExternalConnected` locally, by name (`IOKitBattery.readRegistryProperties(keys:)`):
+  the whole-entry read logs a kernel sandbox denial per filtered key, ~20 lines a second,
+  which ran all day once the keep-alive kept the tick going. Without RP nothing changes.
+- Setting: Settings › Recording › "Keep running in the background while charging",
+  default off, key `keepRunningInBackgroundWhileCharging`.
+- On iOS 27.3 silence alone is not enough for the Live Activity: `liveactivitiesd` logs
+  "Process is only playing background media so is forbidden to update activity" /
+  "Client is not permitted to update activity", and the Lock Screen shows it paused once
+  the stale date passes. A `beginBackgroundTask` around the update does not help
+  (runningboardd marks it inactive: "start-time-defining assertions exist").
+  **So a Live Activity does not move in the background, and that is accepted.** Coarse
+  background location was tried as a second reason to run, and removed: it was reported to
+  work on an iPhone18,1 but did not on an iPhone18,4, and a battery app has no business
+  asking where the phone is. Do not bring it back. The floating meter is the glance that
+  moves.
+
 ## Charge forecast
 
 Time to 80 % and to 100 % on the Power page while charging (#27), from `ChargeForecast`.

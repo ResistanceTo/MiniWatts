@@ -2869,12 +2869,12 @@
         }
       }
     },
-    "The activity starts while a charger is connected and MiniWatts is in front, refreshes while MiniWatts runs, and marks the reading paused once the app is suspended. Unplug with MiniWatts running and it ends two minutes later; unplug while it is suspended and it stays until MiniWatts runs again. Tap End on the activity to close it at any time." : {
+    "The activity starts while a charger is connected and MiniWatts is in front, and refreshes while MiniWatts is open. In the background iOS may stop it from updating, and the reading is then marked paused. Unplug with MiniWatts open and it ends two minutes later; unplug while it is suspended and it stays until MiniWatts runs again. Tap End on the activity to close it at any time." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "连接充电器且 MiniWatts 位于前台时会启动实时活动，并在 MiniWatts 运行期间持续刷新；App 被暂停后，读数会标记为已暂停。在 MiniWatts 运行时拔下充电器，两分钟后自动结束；如果拔下时 App 已被暂停，它会一直保留，直到 MiniWatts 再次运行。随时可以点实时活动上的“结束”把它关掉。"
+            "value" : "连接充电器且 MiniWatts 位于前台时会启动实时活动，并在 MiniWatts 打开期间持续刷新。进入后台后，iOS 可能不允许它更新，读数随后会标记为已暂停。在 MiniWatts 打开时拔下充电器，两分钟后自动结束；如果拔下时 App 已被挂起，它会一直保留，直到 MiniWatts 再次运行。随时可以点实时活动上的“结束”把它关掉。"
           }
         }
       }
@@ -3934,6 +3934,746 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1 天"
+          }
+        }
+      }
+    },
+    "Apply" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "应用"
+          }
+        }
+      }
+    },
+    "Connected" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已连接"
+          }
+        }
+      }
+    },
+    "Connecting…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在连接…"
+          }
+        }
+      }
+    },
+    "Cycles" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "循环次数"
+          }
+        }
+      }
+    },
+    "design %lld mAh" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设计容量 %lld mAh"
+          }
+        }
+      }
+    },
+    "Endpoint" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "端点"
+          }
+        }
+      }
+    },
+    "Failed" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "失败"
+          }
+        }
+      }
+    },
+    "Failed: %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "失败：%@"
+          }
+        }
+      }
+    },
+    "from battery (mAh rate)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取自电池（mAh 速率）"
+          }
+        }
+      }
+    },
+    "Health" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "健康度"
+          }
+        }
+      }
+    },
+    "Import pairing file" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入配对文件"
+          }
+        }
+      }
+    },
+    "Keys" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "键数"
+          }
+        }
+      }
+    },
+    "Last reading" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近读取"
+          }
+        }
+      }
+    },
+    "Last reading %@ · %lld keys" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近读取 %1$@ · %2$lld 个键"
+          }
+        }
+      }
+    },
+    "Merged into snapshot" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已合并进快照"
+          }
+        }
+      }
+    },
+    "no" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "否"
+          }
+        }
+      }
+    },
+    "none" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无"
+          }
+        }
+      }
+    },
+    "Not configured" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未配置"
+          }
+        }
+      }
+    },
+    "Not configured — import a pairing file" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未配置——请导入配对文件"
+          }
+        }
+      }
+    },
+    "of %lld mAh" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共 %lld mAh"
+          }
+        }
+      }
+    },
+    "Off" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭"
+          }
+        }
+      }
+    },
+    "Pairing file" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配对文件"
+          }
+        }
+      }
+    },
+    "Read time" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "读取耗时"
+          }
+        }
+      }
+    },
+    "Remaining" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "剩余"
+          }
+        }
+      }
+    },
+    "Remove" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除"
+          }
+        }
+      }
+    },
+    "Remove the pairing file?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除配对文件？"
+          }
+        }
+      }
+    },
+    "Replace pairing file" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "替换配对文件"
+          }
+        }
+      }
+    },
+    "Status" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "状态"
+          }
+        }
+      }
+    },
+    "The pairing file is a key to this phone. It is stored in the app's own container, protected until the phone is first unlocked after a restart, excluded from backups, and never shown." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配对文件相当于这台手机的钥匙。它保存在 App 自己的容器里，重启后首次解锁前不可读取，不参与备份，也不会被显示。"
+          }
+        }
+      }
+    },
+    "Based on the battery gauge — %lld mAh in the last %@. Charging slows past 80%%, so the time beyond it follows a typical charging curve and is approximate. A charge limit or Optimized Charging stops the battery short of 100%%." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "根据电量计读数估算，最近 %2$@ 内充入 %1$lld mAh。超过 80%% 后充电会变慢，所以之后的时间按典型充电曲线估算，仅供参考。充电上限或优化充电会让电池停在 100%% 之前。"
+          }
+        }
+      }
+    },
+    "yes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "是"
+          }
+        }
+      }
+    },
+    "Keep running in the background while charging" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "充电时在后台保持运行"
+          }
+        }
+      }
+    },
+    "Plays silence, mixed with whatever else is playing, so the readings, the paired battery gauge and the session recording carry on with the app in the background or the screen locked. The Live Activity may still show as paused: iOS can refuse updates from an app that is only playing audio. It starts when you open MiniWatts with a charger connected, and stops five seconds after you unplug, or after three minutes plugged in without charging — full or held. iOS will not let it start from the background, so plugging in later needs MiniWatts opened once." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "播放与其他音频混合的静音，让读数、配对读取的电量计和充电记录在 App 处于后台或锁屏时继续进行。实时活动仍可能显示为已暂停：iOS 可能拒绝只在播放音频的 App 更新它。连接充电器时打开 MiniWatts 即开始；拔下充电器 5 秒后停止，接着充电器但三分钟没有在充（已充满或暂停充电）也会停止。iOS 不允许从后台启动，所以之后再插上充电器时，需要先打开一次 MiniWatts。"
+          }
+        }
+      }
+    },
+    "Background: interrupted by another audio session" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "后台：被其他音频会话打断"
+          }
+        }
+      }
+    },
+    "Background: keeping MiniWatts running" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "后台：正在保持 MiniWatts 运行"
+          }
+        }
+      }
+    },
+    "Background: could not start — %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "后台：无法启动 — %@"
+          }
+        }
+      }
+    },
+    "Leave empty to pick automatically: the loopback hosts %@ in turn, on a port MiniWatts finds itself — the system assigns it, and it can change with an update. A host without a port is used with the port found the same way; host:port is used exactly as typed." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "留空则自动选择：依次尝试回环主机 %@，端口由 MiniWatts 自动发现（端口由系统分配，可能随更新变化）。只填主机时，端口同样自动发现；填 host:port 则完全按所填使用。"
+          }
+        }
+      }
+    },
+    "Using %@ (automatic)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在使用 %@（自动）"
+          }
+        }
+      }
+    },
+    "Using %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在使用 %@"
+          }
+        }
+      }
+    },
+    "automatic (%@, port discovered)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动（%@，端口自动发现）"
+          }
+        }
+      }
+    },
+    "In use" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前使用"
+          }
+        }
+      }
+    },
+    "Finding the Remote Pairing port…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在查找 Remote Pairing 端口…"
+          }
+        }
+      }
+    },
+    "Wireless input comes from the battery gauge and updates about every 20 seconds, so it trails the power into the cell. Load, loss and cell share use the gauge's own battery figure from the same moment." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无线输入功率来自电量计，约每 20 秒更新一次，因此会滞后于充入电芯的功率。负载、损耗和电芯占比使用电量计在同一时刻给出的电池功率。"
+          }
+        }
+      }
+    },
+    "Reported by the battery gauge about every 20 seconds." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "由电量计提供，约每 20 秒更新一次。"
+          }
+        }
+      }
+    },
+    "Connected, but the device only returned standard battery fields." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接成功，但设备只返回了常规电池字段。"
+          }
+        }
+      }
+    },
+    "Precise battery readings" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "精确电池读数"
+          }
+        }
+      }
+    },
+    "Read the battery using a pairing file" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过配对文件读取电池数据"
+          }
+        }
+      }
+    },
+    "IOPMPowerSource (paired)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IOPMPowerSource（配对读取）"
+          }
+        }
+      }
+    },
+    "Source: %@ · gauge updated %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "来源：%1$@ · 电量计更新于 %2$@"
+          }
+        }
+      }
+    },
+    "Unreadable" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取"
+          }
+        }
+      }
+    },
+    "This device over Wi-Fi" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本机 Wi-Fi 直连"
+          }
+        }
+      }
+    },
+    "Retry" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重试"
+          }
+        }
+      }
+    },
+    "Lockdown connects directly over this device’s own Wi-Fi address, without a VPN. Keep Wi-Fi and wireless debugging on. Checked on iOS 27.3.1; other versions may refuse the connection." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lockdown 通过本机 Wi-Fi 地址直连，无需 VPN。请保持 Wi-Fi 和无线调试开启。已在 iOS 27.3.1 上验证，其他版本可能会拒绝连接。"
+          }
+        }
+      }
+    },
+    "Remote Pairing requires a loopback VPN or a local gateway that routes the connection back to this device. For a direct connection, import a Lockdown file instead." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remote Pairing 需要回环 VPN 或能将连接转回本机的局域网网关。要直连，请换用 Lockdown 文件。"
+          }
+        }
+      }
+    },
+    "Import this device’s file from idevice_pair. Choose Lockdown to connect directly over Wi-Fi without a VPN, or Remote Pairing to use a loopback." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入用 idevice_pair 为本机导出的配对文件。Lockdown 通过 Wi-Fi 直连，无需 VPN；Remote Pairing 则需要回环。"
+          }
+        }
+      }
+    },
+    "MiniWatts checks the battery gauge every ten seconds for charge in mAh, a finer level, voltage, current, health and cycle count. If the connection fails, standard readings remain available." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MiniWatts 每 10 秒读取一次电量计，获取剩余电量（mAh）、更精细的电量百分比、电压、电流、健康度和循环次数。连接失败时，常规读数仍可使用。"
+          }
+        }
+      }
+    },
+    "Lockdown needs an IPv4 Wi-Fi address on this device. Connect to a Wi-Fi network with IPv4 and retry." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lockdown 需要本机的 Wi-Fi IPv4 地址。请连接支持 IPv4 的 Wi-Fi 后重试。"
+          }
+        }
+      }
+    },
+    "Choose a complete Lockdown or Remote Pairing file exported by idevice_pair." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请选择由 idevice_pair 导出的完整 Lockdown 或 Remote Pairing 配对文件。"
+          }
+        }
+      }
+    },
+    "Cannot read the pairing file. Unlock the device and check that the file is available." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取配对文件。请解锁设备，确认文件可用后重试。"
+          }
+        }
+      }
+    },
+    "Paired battery readings require a physical device." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配对读取电池数据需要使用真机。"
+          }
+        }
+      }
+    },
+    "Open Settings" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开系统设置"
+          }
+        }
+      }
+    },
+    "Direct connection blocked" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "系统已阻止直连"
+          }
+        }
+      }
+    },
+    "Check Local Network" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检查本地网络"
+          }
+        }
+      }
+    },
+    "Standard readings continue. To use a loopback VPN or a local gateway, replace this file with a Remote Pairing file." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "常规读数仍会更新。如需使用回环 VPN 或局域网网关，请替换为 Remote Pairing 文件。"
+          }
+        }
+      }
+    },
+    "Automatic retries are paused. iOS may ask for Local Network access during the check. No data is sent." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已暂停自动重试。检查时 iOS 可能会请求本地网络权限，检查本身不会发送数据。"
+          }
+        }
+      }
+    },
+    "Checking Wi-Fi…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在检查 Wi-Fi…"
+          }
+        }
+      }
+    },
+    "Wi-Fi unavailable" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi 不可用"
+          }
+        }
+      }
+    },
+    "Connect to Wi-Fi, then close this sheet and check again." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接 Wi-Fi 后，关闭此页并重新检查。"
+          }
+        }
+      }
+    },
+    "Wi-Fi check returned error %d" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi 检查返回错误 %d"
+          }
+        }
+      }
+    },
+    "Wi-Fi check complete" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi 检查完成"
+          }
+        }
+      }
+    },
+    "If iOS asks for Local Network access, tap Allow. You can also check Settings → Privacy & Security → Local Network." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果 iOS 请求访问本地网络，请点“允许”。也可在“设置 → 隐私与安全性 → 本地网络”中查看。"
+          }
+        }
+      }
+    },
+    "This check can’t confirm permission. If MiniWatts isn’t listed or access is already on, retry Lockdown. iOS may still block direct connections." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这项检查无法确认授权状态。如果列表中没有 MiniWatts，或已允许访问，请重试 Lockdown。iOS 仍可能阻止本机直连。"
+          }
+        }
+      }
+    },
+    "Retry Lockdown" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重试 Lockdown"
+          }
+        }
+      }
+    },
+    "Local Network" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地网络"
           }
         }
       }

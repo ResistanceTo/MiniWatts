@@ -19,6 +19,8 @@ nonisolated final class IOKitBattery {
     private typealias CreatePropertiesFn =
         @convention(c) (UInt32, UnsafeMutablePointer<Unmanaged<CFDictionary>?>?, CFAllocator?, UInt32) -> kern_return_t
     private typealias ObjectReleaseFn = @convention(c) (UInt32) -> kern_return_t
+    private typealias CreatePropertyFn =
+        @convention(c) (UInt32, CFString, CFAllocator?, UInt32) -> Unmanaged<CFTypeRef>?
     private typealias CopyPowerSourcesInfoFn = @convention(c) () -> Unmanaged<CFTypeRef>?
     private typealias CopyPowerSourcesListFn = @convention(c) (CFTypeRef) -> Unmanaged<CFArray>?
     private typealias GetPowerSourceDescriptionFn =
@@ -31,6 +33,7 @@ nonisolated final class IOKitBattery {
     private let getMatchingService: GetMatchingServiceFn
     private let createProperties: CreatePropertiesFn
     private let objectRelease: ObjectReleaseFn
+    private let createProperty: CreatePropertyFn?
     private let copyPowerSourcesInfo: CopyPowerSourcesInfoFn?
     private let copyPowerSourcesList: CopyPowerSourcesListFn?
     private let powerSourceDescription: GetPowerSourceDescriptionFn?
@@ -54,6 +57,7 @@ nonisolated final class IOKitBattery {
         getMatchingService = getService
         createProperties = properties
         objectRelease = release
+        createProperty = sym("IORegistryEntryCreateCFProperty", CreatePropertyFn.self)
         copyPowerSourcesInfo = sym("IOPSCopyPowerSourcesInfo", CopyPowerSourcesInfoFn.self)
         copyPowerSourcesList = sym("IOPSCopyPowerSourcesList", CopyPowerSourcesListFn.self)
         powerSourceDescription = sym("IOPSGetPowerSourceDescription", GetPowerSourceDescriptionFn.self)
@@ -76,6 +80,26 @@ nonisolated final class IOKitBattery {
         guard createProperties(service, &properties, kCFAllocatorDefault, 0) == KERN_SUCCESS,
               let dictionary = properties?.takeRetainedValue() else { return nil }
         return dictionary as? [String: Any]
+    }
+
+    /// Named properties of the first `IOPMPowerSource`, one read each.
+    ///
+    /// `readRegistryProperties` asks for the whole entry, and on iOS the sandbox denies —
+    /// and logs a kernel `deny(1) iokit-get-properties` line for — every key but two,
+    /// about twenty lines a tick. When Remote Pairing already supplies the full entry,
+    /// only the two live keys are wanted, and asking for them by name is quiet.
+    func readRegistryProperties(keys: [String], className: String = "IOPMPowerSource") -> [String: Any] {
+        guard let createProperty, let matching = serviceMatching(className) else { return [:] }
+        let service = getMatchingService(0 /* kIOMainPortDefault */, matching.takeUnretainedValue())
+        guard service != 0 else { return [:] }
+        defer { _ = objectRelease(service) }
+        var result: [String: Any] = [:]
+        for key in keys {
+            if let value = createProperty(service, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() {
+                result[key] = value
+            }
+        }
+        return result
     }
 
     /// One dictionary per power source from powerd.

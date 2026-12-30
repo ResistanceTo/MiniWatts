@@ -14,8 +14,9 @@ heat, and what every temperature sensor in the device is doing while it happens.
 | <img src="docs/screenshots/power.jpg" width="200" alt="Power"> | <img src="docs/screenshots/thermal.jpg" width="200" alt="Thermal"> | <img src="docs/screenshots/adapter.jpg" width="200" alt="Adapter"> | <img src="docs/screenshots/history.jpg" width="200" alt="History"> |
 
 > **Sideload only.** Private APIs mean this can never be on the App Store — you sign
-> and install it yourself. There is no network code of any kind: nothing it reads
-> leaves your phone.
+> and install it yourself. It works offline. The optional precise battery readings feature
+> is off by default. It uses the network to reach this device's diagnostics service.
+> MiniWatts never uploads readings to a server.
 
 ## Install
 
@@ -42,6 +43,23 @@ charging. The widget extension is one more App ID when you sign — a free Apple
 ten a week — and if your signing tool offers to remove extensions, doing so removes the
 widget.
 
+## Precise battery readings (optional)
+
+In **Settings → Precise battery readings**, import this device’s file from
+[idevice_pair](https://github.com/jkcoxson/idevice_pair) and enable **Read the battery using a pairing file**.
+MiniWatts recognises the format, keeps one record and never initiates a new pairing.
+Keep your pairing file private.
+
+- **Lockdown** connects directly over this device’s own Wi-Fi address, with no VPN. Keep
+  wireless debugging on and stay on a Wi-Fi network with IPv4; it does not work on cellular
+  alone. Checked on an iPhone Air with iOS 27.3.1 — other versions may refuse the connection.
+- **Remote Pairing** requires a loopback VPN or local gateway that returns the connection
+  to this device. MiniWatts discovers the port. Use **Replace pairing file** to switch modes.
+
+After a successful read, Settings shows the time and key count. The battery panel shows
+available figures such as remaining mAh, health and cycles. Standard readings remain
+available if the connection fails.
+
 ## Battery archive
 
 The files come from iOS, and it usually writes them only while **Share iPhone Analytics** is on (Settings → Privacy & Security → Analytics & Improvements; the name varies by device, such as Share iPhone & Watch Analytics). Turning it on also sends diagnostic and usage data to Apple. Allow at least a day for the first file. Some devices may still produce none, or one without battery readings.
@@ -62,7 +80,7 @@ data for diagnosis but are left out of derived temperatures; a wrong value that 
 plausible cannot be caught that way.
 Please report anything surprising with your model identifier.
 
-Only what iOS actually hands a sandboxed app. Battery health and cycle count are
+Without pairing, MiniWatts can only show what iOS gives a sandboxed app. Battery health and cycle count are
 filtered out of the registry; accessory batteries (Watch, AirPods) come back empty;
 wireless charging exposes no input current, so on MagSafe you only see what reaches the
 cell; discharge power has no sensor and is estimated from the percentage. Charging holds
@@ -74,19 +92,29 @@ meter includes the adapter and cable losses, so those figures describe different
 in the power path and should not be expected to match.
 
 Widgets refresh when iOS decides to, usually every 15 to 60 minutes, and each one shows
-when its numbers were taken. The Live Activity only updates while MiniWatts is running;
-once the app is suspended it shows the reading as paused. Neither can be made to update
-once a second — that budget is the system's to spend, not the app's.
+when its numbers were taken. The Live Activity only updates while MiniWatts is open;
+in the background iOS may stop it, and it then shows the reading as paused. Neither can be
+made to update once a second — that budget is the system's to spend, not the app's.
 
 For a reading that does move once a second while you are in another app, open the
 floating meter from Settings: a small Picture in Picture window that keeps MiniWatts
 running, so it also records the charge with the screen locked. It costs battery, and
-you close it yourself. It plays no sound — Picture in Picture is a video feature, which
-is the only reason the app declares audio playback at all.
+you close it yourself. It plays no sound. The app declares audio playback for two
+reasons: Picture in Picture is a video feature, and *Keep running in the background while
+charging*, off by default in Settings, plays silence to stay awake.
 
 ## Build
 
-Xcode 26 or later, iOS 17 deployment target, no dependencies.
+Xcode 26 or later, iOS 17 deployment target. The paired battery reader is a Rust static
+library, so a device build also needs [rustup](https://rustup.rs) and the iOS target; the
+simulator build does not.
+
+```bash
+rustup target add aarch64-apple-ios
+./RemoteBattery/build-ios.sh                       # before Xcode, and after Rust changes
+```
+
+`build-ipa.sh` builds the library itself:
 
 ```bash
 ./scripts/build-ipa.sh                             # unsigned, what Releases ships

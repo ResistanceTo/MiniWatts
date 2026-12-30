@@ -10,6 +10,8 @@
 	<array>
 		<string>audio</string>
 	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>When you enable precise battery readings, MiniWatts uses the local network to connect to this device’s battery diagnostics service.</string>
 	<!-- Opening an analytics log with MiniWatts. Like the key above, these two have no
 	     build setting; everything that has one is an INFOPLIST_KEY_* setting. -->
 	<key>CFBundleDocumentTypes</key>

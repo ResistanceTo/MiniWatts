@@ -73,6 +73,19 @@ struct DashboardView: View {
         }
     }
 
+    /// While charging, the forecast's own figure or nothing, so this line and the forecast
+    /// panel below cannot disagree. The gauge's `TimeRemaining`, readable over Remote
+    /// Pairing, is not a substitute: it said 46 min at 15 % and still 46 min at 27 %.
+    private var minutesRemaining: Int? {
+        guard snapshot.isCharging, snapshot.isRemote || monitor.chargeForecast != nil else {
+            return snapshot.timeRemainingMinutes
+        }
+        guard !snapshot.isChargingOnHold, let forecast = monitor.chargeForecast,
+              let percent = snapshot.percent, percent < 100 else { return nil }
+        let seconds = forecast.secondsRemaining(to: 100, from: percent, at: snapshot.date)
+        return max(Int((seconds / 60).rounded()), 1)
+    }
+
     /// True while charging wirelessly with no way to measure what comes in.
     private var wirelessInputUnmeasurable: Bool {
         plugged && snapshot.inputWatts == nil && snapshot.isWirelessInput
@@ -134,7 +147,7 @@ struct DashboardView: View {
                            detail: "\(percent)%",
                            fraction: Double(percent) / 100,
                            tint: percent <= 20 ? .mwDanger : .mwBattery,
-                           subtitle: snapshot.timeRemainingMinutes.map { minutes in
+                           subtitle: minutesRemaining.map { minutes in
                                // Two whole sentences rather than a fragment glued to a
                                // number: word order around the duration is not the same
                                // in every language.
@@ -158,7 +171,41 @@ struct DashboardView: View {
                            tint: snapshot.batteryTemperature.map { Color.mwTemperature($0) } ?? .primary,
                            size: 20)
                 }
+                preciseBatteryRows
             }
+        }
+    }
+
+    /// What pairing adds: the gauge's mAh, health and cycles, and where and
+    /// when the numbers came from. Nothing at all without it.
+    @ViewBuilder
+    private var preciseBatteryRows: some View {
+        if snapshot.remainingMilliampHours != nil || snapshot.cycleCount != nil || snapshot.healthPercent != nil {
+            HStack(alignment: .top, spacing: 10) {
+                Metric(caption: "Remaining",
+                       value: snapshot.remainingMilliampHours.map(String.init) ?? "—",
+                       unit: "mAh", tint: .mwBattery,
+                       footnote: snapshot.rawMaxMilliampHours.map { Text("of \($0) mAh") },
+                       size: 20)
+                Metric(caption: "Health",
+                       value: snapshot.healthPercent.map { String(format: "%.1f", $0) } ?? "—",
+                       unit: "%",
+                       footnote: snapshot.designCapacity.map { Text("design \($0) mAh") },
+                       size: 20)
+                Metric(caption: "Cycles",
+                       value: snapshot.cycleCount.map(String.init) ?? "—",
+                       size: 20)
+            }
+        }
+        if let read = snapshot.remoteReadAt {
+            HStack(spacing: 6) {
+                Image(systemName: "link")
+                    .font(.system(size: 10, weight: .semibold))
+                Text("Source: \(monitor.remoteState.pairingKind?.rawValue ?? "—") · gauge updated \((snapshot.registryUpdateDate ?? read).formatted(date: .omitted, time: .standard))")
+                Spacer(minLength: 0)
+            }
+            .font(.caption2)
+            .foregroundStyle(Color.mwMuted)
         }
     }
 
@@ -189,7 +236,13 @@ struct DashboardView: View {
                                                           after: snapshot.date),
                                    size: 22)
                         }
-                        Text("Worked out from how fast the level has been rising — \(forecast.measuredRise)% in the last \(Formatting.duration(forecast.measuredSpan)). Charging slows past 80%, so the time beyond it follows a typical charging curve and is approximate. A charge limit or Optimized Charging stops the battery short of 100%.")
+                        Group {
+                            if let gained = forecast.measuredMilliampHours {
+                                Text("Based on the battery gauge — \(gained) mAh in the last \(Formatting.duration(forecast.measuredSpan)). Charging slows past 80%, so the time beyond it follows a typical charging curve and is approximate. A charge limit or Optimized Charging stops the battery short of 100%.")
+                            } else {
+                                Text("Worked out from how fast the level has been rising — \(forecast.measuredRise)% in the last \(Formatting.duration(forecast.measuredSpan)). Charging slows past 80%, so the time beyond it follows a typical charging curve and is approximate. A charge limit or Optimized Charging stops the battery short of 100%.")
+                            }
+                        }
                             .font(.caption2)
                             .foregroundStyle(Color.mwMuted)
                             .fixedSize(horizontal: false, vertical: true)
@@ -225,7 +278,9 @@ struct DashboardView: View {
                            value: snapshot.inputWatts.map(Formatting.watts) ?? "—",
                            unit: "W",
                            tint: .mwAccent,
-                           footnote: snapshot.isWirelessInput
+                           footnote: snapshot.inputTelemetry != nil
+                               ? Text(verbatim: "SystemPowerIn · \(monitor.remoteState.pairingKind?.rawValue ?? "—")")
+                               : snapshot.isWirelessInput
                                ? Text(verbatim: "coil voltage × current")
                                : Text(verbatim: "Charger VQ0u × IQ0u"),
                            size: 22)
@@ -244,7 +299,7 @@ struct DashboardView: View {
                            footnote: Text("cell watts ÷ measured input watts"),
                            size: 22)
                 }
-                if let input = snapshot.inputWatts, input > 0.2, let battery = snapshot.batteryWatts, battery > 0 {
+                if let input = snapshot.inputWatts, input > 0.2, let battery = snapshot.batteryWattsBesideInput, battery > 0 {
                     PowerFlowBar(input: input, toBattery: battery)
                 }
                 if let partial = snapshot.partialInputWatts, let battery = snapshot.batteryWatts {
@@ -252,6 +307,12 @@ struct DashboardView: View {
                 }
                 if plugged {
                     InputShortfallNotes(snapshot: snapshot, check: monitor.levelRateCheck)
+                }
+                if snapshot.inputTelemetry != nil {
+                    Text("Wireless input comes from the battery gauge and updates about every 20 seconds, so it trails the power into the cell. Load, loss and cell share use the gauge's own battery figure from the same moment.")
+                        .font(.caption2)
+                        .foregroundStyle(Color.mwMuted)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if wirelessInputUnmeasurable {
                     EmptyNote(text: "Charging wirelessly. The charge IC exposes the coil's voltage but no current to pair with it, so the power coming in cannot be measured — only what reaches the cell. The figure the charger reports about itself is a ceiling, not a reading, and does not move.",

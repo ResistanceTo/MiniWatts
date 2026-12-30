@@ -1,0 +1,23 @@
+{
+  "sourceLanguage" : "en",
+  "version" : "1.0",
+  "strings" : {
+    "NSLocalNetworkUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When you enable precise battery readings, MiniWatts uses the local network to connect to this device’s battery diagnostics service."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开启精确电池读数后，MiniWatts 会通过本地网络连接这台设备的电池诊断服务。"
+          }
+        }
+      }
+    }
+  }
+}

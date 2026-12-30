@@ -1,0 +1,9 @@
+# RustCrypto aes only uses the ARMv8 AES instructions with this cfg (runtime-detected,
+# software fallback otherwise). Set for both targets.
+# build-ios.sh sets CARGO_TARGET_AARCH64_APPLE_IOS_RUSTFLAGS (to add path remapping),
+# which replaces the iOS entry below — it repeats `--cfg aes_armv8` there.
+[target.aarch64-unknown-linux-musl]
+rustflags = ["--cfg", "aes_armv8"]
+
+[target.aarch64-apple-ios]
+rustflags = ["--cfg", "aes_armv8"]
