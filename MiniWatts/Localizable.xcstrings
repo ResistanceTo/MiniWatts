@@ -4488,12 +4488,12 @@
         }
       }
     },
-    "MiniWatts checks the battery gauge every ten seconds for charge in mAh, a finer level, voltage, current, health and cycle count. If the connection fails, standard readings remain available." : {
+    "MiniWatts checks the battery gauge every ten seconds for charge in mAh, voltage, current, health and cycle count. If the connection fails, standard readings remain available." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MiniWatts 每 10 秒读取一次电量计，获取剩余电量（mAh）、更精细的电量百分比、电压、电流、健康度和循环次数。连接失败时，常规读数仍可使用。"
+            "value" : "MiniWatts 每 10 秒读取一次电量计，获取剩余电量（mAh）、电压、电流、健康度和循环次数。连接失败时，常规读数仍可使用。"
           }
         }
       }

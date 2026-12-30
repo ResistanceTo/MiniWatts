@@ -79,7 +79,7 @@ struct RemotePairingPanel: View {
 
                 if state.pairingKind == .remote { RemotePairingEndpoint() }
 
-                Text("MiniWatts checks the battery gauge every ten seconds for charge in mAh, a finer level, voltage, current, health and cycle count. If the connection fails, standard readings remain available.")
+                Text("MiniWatts checks the battery gauge every ten seconds for charge in mAh, voltage, current, health and cycle count. If the connection fails, standard readings remain available.")
                     .font(.caption)
                     .foregroundStyle(Color.mwMuted)
                     .fixedSize(horizontal: false, vertical: true)
