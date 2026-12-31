@@ -36,6 +36,16 @@ by several entries.
   hand (`gh workflow run build.yml --ref master`) and tag only once it is green.
 - The simulator reads the **Mac's** battery through IOKit and has no HID sensors:
   fine for layout and for the adapter/PD panels, useless for anything sensor-driven.
+- Run the simulator slimmed when memory is short:
+  [simslim](https://github.com/mobai-app/simslim) stops the system services an app does not
+  need. `simslim auto <UDID>` starts one in place of `simctl boot`; add `--no-reboot` for one
+  already running, never in the middle of a test. An iPhone Air simulator went from 2.27 GB
+  to 1.04 GB, its apps and their data untouched. MiniWatts runs on it as before, and the two
+  services it needs, `liveactivitiesd` and `chronod`, start when it asks for them. They stop
+  again 30 s after they were last used, so for work on the widget, the live activity or the
+  Shortcuts action use `--except widgets`: that category also holds `linkd`, which indexes
+  App Intents. `simslim off <UDID>` restores it, with a reboot. `./scripts/test.sh` needs no
+  simulator at all.
 
 ## Layout
 
