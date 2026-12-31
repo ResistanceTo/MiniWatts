@@ -1,12 +1,12 @@
 name: Build
 
-# Pushing to master no longer builds. Two things do:
-#   - a `v*` tag, which builds and publishes a GitHub release
-#   - a pull request, or a manual run, which builds and checks but publishes nothing
+# Pushing to master does not build. Two things do:
+#   - a `v*` tag, which tests, builds and publishes a GitHub release
+#   - a pull request, or a manual run, which tests and builds but publishes nothing
 #
-# The cost of dropping master builds is that a broken commit is not noticed until you
+# The cost of not building master is that a broken commit is not noticed until you
 # tag. Run this workflow by hand (Actions -> Build -> Run workflow) before tagging, or
-# just build locally with ./scripts/build-ipa.sh, which runs the same steps.
+# run ./scripts/test.sh and ./scripts/build-ipa.sh, which are what it runs.
 #
 # Cutting a release is `git tag v1.2.0 && git push origin v1.2.0`, and nothing else.
 # The version comes from the tag and the build number from the commit count; the
@@ -17,57 +17,58 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Read only. Building runs the build scripts of every crate in the dependency tree, so no
+# job that builds may write to the repository; `release` asks for that itself. Actions are
+# pinned to a commit, since a tag can be moved.
 permissions:
   contents: read
 
 jobs:
-  ipa:
-    name: Unsigned ipa
+  test:
+    name: Tests
     runs-on: macos-latest
-    permissions:
-      # Only the release step at the bottom uses this, and only on a tag.
-      contents: write
-
     steps:
-      # Full history and tags: the build number is the commit count, and a shallow
-      # clone would make every build number 1.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
-
-      - name: Select newest Xcode
-        run: |
-          ls -d /Applications/Xcode*.app || true
-          newest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
-          sudo xcode-select -s "$newest"
-          xcodebuild -version
-          swift --version
-
-      # MiniWatts uses `nonisolated` on type and extension declarations and
-      # SWIFT_DEFAULT_ACTOR_ISOLATION, so an older toolchain fails deep in the
-      # compile with errors that do not name the real cause. Say it up front.
-      - name: Check toolchain
-        run: |
-          required=6.2
-          found=$(swift -version 2>&1 | sed -n 's/.*Swift version \([0-9][0-9.]*\).*/\1/p' | head -1)
-          echo "Swift $found (need $required or newer)"
-          if [ "$(printf '%s\n%s\n' "$required" "$found" | sort -V | head -1)" != "$required" ]; then
-            echo "::error::Swift $found is too old. This project needs Swift $required or newer; pin a runner image that ships it."
-            exit 1
-          fi
+          persist-credentials: false
 
       # Xcode 27 beta writes `objectVersion = 110` on save, and no released Xcode —
       # so no runner — can open that. The failure from xcodebuild is "a future Xcode
       # project file format", which does not say what to do about it. Say it here.
-      - name: Check project format
+      - name: Check the project file
         run: |
+          project=MiniWatts.xcodeproj/project.pbxproj
           max=77
-          found=$(sed -n 's/^[[:space:]]*objectVersion = \([0-9]*\);/\1/p' MiniWatts.xcodeproj/project.pbxproj)
+          found=$(sed -n 's/^[[:space:]]*objectVersion = \([0-9]*\);/\1/p' $project)
           echo "project objectVersion $found (max readable by a released Xcode: $max)"
           if [ "$found" -gt "$max" ]; then
             echo "::error::project.pbxproj is at objectVersion $found, which only an Xcode beta can read. Xcode re-upgraded the project format on save. In Xcode: select the project, File inspector, Project Format -> Xcode 16.0-compatible; or set objectVersion back to $max by hand. Nothing in this project needs a format newer than $max."
             exit 1
           fi
+          # A team ID identifies a person. Xcode writes one in when a team is picked.
+          if grep -E 'DEVELOPMENT_TEAM = [^;]*[A-Za-z0-9]' $project; then
+            echo "::error::project.pbxproj carries a development team. Clear DEVELOPMENT_TEAM before committing."
+            exit 1
+          fi
+
+      - uses: ./.github/actions/toolchain
+
+      - name: Run the tests
+        run: ./scripts/test.sh
+
+  ipa:
+    name: Unsigned ipa
+    needs: test
+    runs-on: macos-latest
+    steps:
+      # Full history and tags: the build number is the commit count, and a shallow
+      # clone would make every build number 1.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ./.github/actions/toolchain
 
       # On a tag, the tag is the version: build-ipa.sh hands MARKETING_VERSION to
       # xcodebuild, so the project file never has to be edited to cut a release. Taken
@@ -77,76 +78,69 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         run: echo "MARKETING_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
 
-      # RemoteBattery/ is a Rust static library that build-ipa.sh builds for the device.
-      - name: Install the Rust iOS target
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup target add --toolchain stable aarch64-apple-ios
-
+      # Ends by checking that nothing about this machine reached the ipa.
       - name: Build unsigned ipa
         run: ./scripts/build-ipa.sh
 
-      # Nothing about the machine that produced the build may reach the artifact.
-      - name: Verify the ipa carries no identifying data
-        run: ./scripts/verify-clean.sh build/export/MiniWatts-unsigned.ipa
-
-      # The version reaches the bundle only as a build-setting override. If that ever
-      # stops working, a release named v1.2.0 would quietly ship a binary saying 1.0.
-      - name: Check the ipa reports the tag's version
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          work=$(mktemp -d)
-          unzip -q build/export/MiniWatts-unsigned.ipa -d "$work"
-          plist="$(ls -d "$work"/Payload/*.app)/Info.plist"
-          built=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")
-          number=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")
-          echo "tag $GITHUB_REF_NAME -> ipa $built ($number)"
-          if [ "$built" != "$MARKETING_VERSION" ]; then
-            echo "::error::The ipa reports version $built but the tag is $GITHUB_REF_NAME: MARKETING_VERSION did not reach the bundle."
-            exit 1
-          fi
-
-      - name: Upload ipa
-        uses: actions/upload-artifact@v4
-        with:
-          name: MiniWatts-unsigned-ipa
-          path: build/export/MiniWatts-unsigned.ipa
-          if-no-files-found: error
-
-      # Kept separately: the ipa is stripped, so a crash report needs this to
-      # symbolicate. It is not attached to releases — it is a build-time asset.
-      - name: Upload dSYM
-        uses: actions/upload-artifact@v4
-        with:
-          name: MiniWatts-dSYM
-          path: build/DerivedData/Build/Products/Release-iphoneos/*.dSYM
-          if-no-files-found: warn
+      - name: Check the string catalogs
+        run: ./scripts/check-strings.py
 
       # The AltStore / SideStore source, published next to the ipa. Its address never
       # changes — releases/latest/download/apps.json follows the newest release that is
       # not a pre-release, so a beta tag never reaches people who added the source, and
       # nothing is committed back to the repository. The script reads version, build,
       # size and permissions from the ipa itself: AltStore refuses an app whose ipa
-      # disagrees with its source on any of them.
+      # disagrees with its source on any of them. It also fails when the ipa's version is
+      # not the tag's, before anything is uploaded.
       - name: Write the app source
         if: startsWith(github.ref, 'refs/tags/v')
-        run: python3 scripts/make-source.py build/export/MiniWatts-unsigned.ipa "$GITHUB_REF_NAME" > build/export/apps.json
+        run: ./scripts/make-source.py build/export/MiniWatts-unsigned.ipa "$GITHUB_REF_NAME" > build/export/apps.json
 
-      - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+      - name: Upload ipa
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          files: |
+          name: MiniWatts-unsigned-ipa
+          path: |
             build/export/MiniWatts-unsigned.ipa
             build/export/apps.json
-          fail_on_unmatched_files: true
-          generate_release_notes: true
-          # A tag with a hyphen in it — v1.1.0-beta1 — publishes as a pre-release.
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          # Pre-pended to the generated notes. One line, pointing at the README
-          # rather than repeating it: a release body is frozen at publish time, so
-          # anything copied in here goes stale the moment the README changes, on
-          # every release already published.
-          body: |
+          if-no-files-found: error
+
+      # Kept separately: the ipa is stripped, so a crash report needs this to
+      # symbolicate. It is not attached to releases — it is a build-time asset.
+      - name: Upload dSYM
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: MiniWatts-dSYM
+          path: build/DerivedData/Build/Products/Release-iphoneos/*.dSYM
+          if-no-files-found: warn
+
+  release:
+    name: Release
+    needs: ipa
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: MiniWatts-unsigned-ipa
+
+      # The note goes in front of the generated ones. One line, pointing at the README
+      # rather than repeating it: a release body is frozen at publish time, so
+      # anything copied in here goes stale the moment the README changes, on
+      # every release already published.
+      #
+      # A tag with a hyphen in it — v1.1.0-beta1 — publishes as a pre-release.
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NOTE: |
             Unsigned build — sign it with your own Apple ID before installing.
             ${{ github.server_url }}/${{ github.repository }}#install
+        run: |
+          prerelease=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then prerelease=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" MiniWatts-unsigned.ipa apps.json \
+            --verify-tag --generate-notes --notes "$NOTE" "${prerelease[@]}"

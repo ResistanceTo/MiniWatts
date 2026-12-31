@@ -26,15 +26,19 @@ EXPORT_DIR="$BUILD_DIR/export"
 
 # The version comes from git, so a release is one step: tag and push. Nothing in the
 # project file has to be edited first.
-#   MARKETING_VERSION        the highest v* tag on HEAD, without its "v"; on an untagged
-#                            commit, the nearest tag behind it. Export it to override —
-#                            CI does, from the tag that triggered the run.
+#   MARKETING_VERSION        the highest v* tag on HEAD, without its "v", a release before
+#                            a pre-release; on an untagged commit, the nearest tag behind
+#                            it. Export it to override — CI does, from the tag that
+#                            triggered the run.
 #   CURRENT_PROJECT_VERSION  the number of commits reachable from HEAD: it only grows on
 #                            master, and is the same locally and in CI as long as CI
 #                            checks out full history.
 # With no tags, or no git, both fall back to whatever the project file says.
 if [ -z "${MARKETING_VERSION:-}" ]; then
-  tag=$(git tag --points-at HEAD --list 'v*' 2>/dev/null | sort -V | tail -1 || true)
+  tags=$(git tag --points-at HEAD --list 'v*' 2>/dev/null | sort -V || true)
+  # `sort -V` puts v1.1.0-beta1 after v1.1.0, so releases are looked at on their own first.
+  tag=$(grep -v -- - <<<"$tags" | tail -1 || true)
+  [ -n "$tag" ] || tag=$(tail -1 <<<"$tags")
   [ -n "$tag" ] || tag=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
   [ -z "$tag" ] || MARKETING_VERSION="${tag#v}"
 fi
@@ -77,9 +81,10 @@ echo "==> Version ${MARKETING_VERSION:-(project file)} build ${CURRENT_PROJECT_V
 # debug info and #file metadata, so an unsigned build still shipped the builder's
 # home directory. Remap the repository root to a fixed stand-in; DerivedData sits
 # under it, so both the source and the intermediate paths are covered.
+# The inner quotes are for xcodebuild, which splits a flags setting at spaces.
 REMAP=(
-  "OTHER_SWIFT_FLAGS=-file-prefix-map $PWD=/MiniWatts"
-  "OTHER_CFLAGS=-ffile-prefix-map=$PWD=/MiniWatts"
+  "OTHER_SWIFT_FLAGS=-file-prefix-map \"$PWD=/MiniWatts\""
+  "OTHER_CFLAGS=\"-ffile-prefix-map=$PWD=/MiniWatts\""
 )
 
 if [ "$MODE" = "unsigned" ]; then

@@ -85,7 +85,10 @@ def main():
     if info["CFBundleIdentifier"] != BUNDLE_ID:
         fail(f"bundle identifier is {info['CFBundleIdentifier']}, expected {BUNDLE_ID}")
     if tag != f"v{version}":
-        fail(f"the ipa reports version {version} but the tag is {tag}")
+        fail(f"the ipa reports version {version} but the tag is {tag}: "
+             "MARKETING_VERSION did not reach the bundle")
+    # To stderr, since stdout is the source itself.
+    print(f"make-source: {tag} -> ipa {version} ({info['CFBundleVersion']})", file=sys.stderr)
 
     release = f"https://github.com/{REPO}/releases/tag/{tag}"
     date = os.environ.get("RELEASE_DATE") or datetime.datetime.now(datetime.timezone.utc) \

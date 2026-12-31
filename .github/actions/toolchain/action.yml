@@ -1,0 +1,36 @@
+name: Toolchain
+description: Selects the newest Xcode on the runner and installs what the Rust library needs.
+
+runs:
+  using: composite
+  steps:
+    - name: Select newest Xcode
+      shell: bash
+      run: |
+        ls -d /Applications/Xcode*.app || true
+        newest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+        sudo xcode-select -s "$newest"
+        xcodebuild -version
+        swift --version
+
+    # MiniWatts uses `nonisolated` on type and extension declarations and
+    # SWIFT_DEFAULT_ACTOR_ISOLATION, so an older toolchain fails deep in the
+    # compile with errors that do not name the real cause. Say it up front.
+    - name: Check toolchain
+      shell: bash
+      run: |
+        required=6.2
+        found=$(swift -version 2>&1 | sed -n 's/.*Swift version \([0-9][0-9.]*\).*/\1/p' | head -1)
+        echo "Swift $found (need $required or newer)"
+        if [ "$(printf '%s\n%s\n' "$required" "$found" | sort -V | head -1)" != "$required" ]; then
+          echo "::error::Swift $found is too old. This project needs Swift $required or newer; pin a runner image that ships it."
+          exit 1
+        fi
+
+    # RemoteBattery/ is a Rust static library: built for the device into the ipa, and for
+    # the runner itself by the tests.
+    - name: Install the Rust iOS target
+      shell: bash
+      run: |
+        rustup toolchain install stable --profile minimal
+        rustup target add --toolchain stable aarch64-apple-ios

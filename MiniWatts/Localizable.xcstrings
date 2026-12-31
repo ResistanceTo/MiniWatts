@@ -1,9 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "" : {
-      "shouldTranslate" : false
-    },
     "%@ above the best this charger has recorded. Same charger, so that difference is the cable and the plugs — not the adapter." : {
       "localizations" : {
         "zh-Hans" : {
@@ -24,12 +21,55 @@
         }
       }
     },
+    "%lld devices" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 台设备"
+          }
+        }
+      }
+    },
+    "%lld keys" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个键"
+          }
+        }
+      }
+    },
     "%lld sessions" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld 次充电"
+          }
+        }
+      }
+    },
+    "5,088 mAh × 3.87 V" : {
+      "shouldTranslate" : false
+    },
+    "Accessory manager" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配件管理器"
+          }
+        }
+      }
+    },
+    "Adapter details" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "适配器详情"
           }
         }
       }
@@ -104,6 +144,9 @@
         }
       }
     },
+    "BatteryCenter" : {
+      "shouldTranslate" : false
+    },
     "Cable and connection" : {
       "localizations" : {
         "zh-Hans" : {
@@ -134,6 +177,66 @@
         }
       }
     },
+    "Charge status" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "充电状态"
+          }
+        }
+      }
+    },
+    "coil voltage × current" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "线圈电压 × 电流"
+          }
+        }
+      }
+    },
+    "Copy raw data" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拷贝原始数据"
+          }
+        }
+      }
+    },
+    "Delete session" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除会话"
+          }
+        }
+      }
+    },
+    "Delete this session?" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除此会话？"
+          }
+        }
+      }
+    },
+    "Derived temperature filters" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "推算温度的过滤"
+          }
+        }
+      }
+    },
     "Either way this is the whole path — the charger's own regulation, the cable and both plugs — not the cable alone, so it reads best as a comparison between cables on the same charger." : {
       "localizations" : {
         "zh-Hans" : {
@@ -144,12 +247,52 @@
         }
       }
     },
+    "Empty. On a device the sandbox filters most of this away; on the simulator it is the Mac's data." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "空。在真机上，沙盒会过滤掉其中大部分内容；在模拟器上，这里是 Mac 的数据。"
+          }
+        }
+      }
+    },
+    "Enumerate every HID service" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "列出全部 HID 服务"
+          }
+        }
+      }
+    },
+    "Every value the probes returned, unedited." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "探测到的所有数值，未经处理。"
+          }
+        }
+      }
+    },
     "Fahrenheit" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "华氏度"
+          }
+        }
+      }
+    },
+    "Filter sensors and keys" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "筛选传感器和键"
           }
         }
       }
@@ -224,6 +367,16 @@
         }
       }
     },
+    "HID service inventory" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HID 服务清单"
+          }
+        }
+      }
+    },
     "High for a charging path. A thinner or longer cable, a worn plug or a loose fit all look like this. Trying another cable on the same charger is the way to tell which." : {
       "localizations" : {
         "zh-Hans" : {
@@ -234,12 +387,195 @@
         }
       }
     },
+    "iFixit teardown, 5,567 mAh" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iFixit 拆解，5,567 mAh"
+          }
+        }
+      }
+    },
+    "IOPMPowerSource" : {
+      "shouldTranslate" : false
+    },
+    "Lists every service the HID event system exposes, matched or not, with its usage page and usage. This is how the power and temperature sensors were found in the first place." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "列出 HID 事件系统公开的所有服务，无论是否匹配，并附上 usage page 和 usage。功率和温度传感器最初就是这样找到的。"
+          }
+        }
+      }
+    },
+    "Live sensors" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实时传感器"
+          }
+        }
+      }
+    },
+    "Matched, but every key came back empty." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已匹配，但所有键都没有返回内容。"
+          }
+        }
+      }
+    },
+    "median of %lld battery sensors" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个电池传感器的中位数"
+          }
+        }
+      }
+    },
+    "No devices reported." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未报告任何设备。"
+          }
+        }
+      }
+    },
+    "No sensors returned a finite value." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有传感器返回有效数值。"
+          }
+        }
+      }
+    },
+    "No temperature readings were excluded from derived values." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有温度读数被排除在推算数值之外。"
+          }
+        }
+      }
+    },
+    "Not saved: this is not an endpoint. Enter a host, or host:port with a port from 1 to 65535." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未保存：这不是有效的端点。请只填主机，或填 host:port，端口为 1 到 65535。"
+          }
+        }
+      }
+    },
+    "powerd power source" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "powerd 电源"
+          }
+        }
+      }
+    },
+    "powerd power sources" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "powerd 电源列表"
+          }
+        }
+      }
+    },
+    "powerd reported no power sources." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "powerd 未报告任何电源。"
+          }
+        }
+      }
+    },
+    "Probe the accessory registry" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "探测配件注册表"
+          }
+        }
+      }
+    },
+    "Probes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "探测项"
+          }
+        }
+      }
+    },
     "Protocol" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "协议"
+          }
+        }
+      }
+    },
+    "Raw data" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原始数据"
+          }
+        }
+      }
+    },
+    "Reads the IOAccessoryManager registry family — the charger's connect type, current limit, manufacturer, model and serial — plus the USB-PD nodes macOS publishes for the cable. Registry reads only: nothing is opened and nothing is written." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "读取 IOAccessoryManager 这一族注册表节点（充电器的连接类型、电流上限、制造商、型号和序列号），以及 macOS 为线缆发布的 USB-PD 节点。只读取注册表，不打开也不写入任何内容。"
+          }
+        }
+      }
+    },
+    "Silent playback was refused" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "静音播放被系统拒绝"
+          }
+        }
+      }
+    },
+    "SoC" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SoC"
           }
         }
       }
@@ -634,6 +970,16 @@
         }
       }
     },
+    "While the window is open MiniWatts keeps running, so it also records the charge with the screen locked — and it draws more power than being suspended. Close the window when you are done with it. The app declares audio playback for two things, and neither makes a sound: this window, which uses the same system feature as a video playing in the corner, and “Keep running in the background while charging”, which plays silence." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "悬浮窗开着时 MiniWatts 会一直运行，所以锁屏后也能继续记录这次充电，同时也比挂起时更耗电，用完请关掉它。App 声明音频播放能力是为了两件事，都不会发出声音：一是这个悬浮窗，它用的是和角落里播放视频相同的系统功能；二是“充电时在后台保持运行”，它播放的是静音。"
+          }
+        }
+      }
+    },
     "Wireless charging has no cable and no input-current sensor, so there is nothing to measure." : {
       "localizations" : {
         "zh-Hans" : {
@@ -653,20 +999,6 @@
           }
         }
       }
-    },
-    "—" : {
-      "shouldTranslate" : false
-    },
-    "%@ · %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ · %2$@"
-          }
-        }
-      },
-      "shouldTranslate" : false
     },
     "%@ for %@" : {
       "localizations" : {
@@ -733,9 +1065,6 @@
           }
         }
       }
-    },
-    "%lld%%" : {
-      "shouldTranslate" : false
     },
     "%lld%% → %lld%%" : {
       "localizations" : {
@@ -1969,16 +2298,6 @@
         }
       }
     },
-    "Percent" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "百分比"
-          }
-        }
-      }
-    },
     "Plug in a charger to read its handshake. USB-PD adapters advertise a menu of voltage/current profiles; the phone picks one and this page shows which, alongside what is actually flowing." : {
       "localizations" : {
         "zh-Hans" : {
@@ -2559,16 +2878,6 @@
         }
       }
     },
-    "Shows charge power on the Lock Screen, in the Dynamic Island and in StandBy. It updates only while MiniWatts is running; once the app is suspended the reading is marked as paused rather than shown as current." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在锁定屏幕、灵动岛和待机显示中显示充电功率。它只在 MiniWatts 运行时更新；App 被挂起后，读数会标记为已暂停，而不会被当作当前数值显示。"
-          }
-        }
-      }
-    },
     "Widgets read the sensors themselves whenever iOS refreshes them — usually every 15 to 60 minutes — and straight away when you plug in or unplug with MiniWatts open. Each one says when its numbers were taken." : {
       "localizations" : {
         "zh-Hans" : {
@@ -2625,16 +2934,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "把读数放进一个悬浮窗，它浮在其他 App 上方，每秒更新一次。这是 iOS 唯一允许 App 在离开屏幕后还能让数字继续走动的地方：小组件每小时只刷新几次，锁屏实时活动也只在 MiniWatts 自己运行时才会变。"
-          }
-        }
-      }
-    },
-    "While the window is open MiniWatts keeps running, so it also records the charge with the screen locked — and it draws more power than being suspended. Close the window when you are done with it. No sound is ever played; the window uses the same system feature as a video playing in the corner, which is why the app declares audio playback at all." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "悬浮窗开着时 MiniWatts 会一直运行，所以锁屏后也能继续记录这次充电，同时也比挂起时更耗电，用完请关掉它。它不会播放任何声音：悬浮窗用的是和角落里播放视频相同的系统功能，App 声明音频播放能力只是为了它。"
           }
         }
       }
@@ -3923,9 +4222,6 @@
       "shouldTranslate" : false
     },
     "Ra" : {
-      "shouldTranslate" : false
-    },
-    "MiniWatts-Battery.csv" : {
       "shouldTranslate" : false
     },
     "1 day" : {

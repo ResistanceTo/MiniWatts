@@ -4,7 +4,7 @@
 
 [![Build](https://github.com/ResistanceTo/MiniWatts/actions/workflows/build.yml/badge.svg)](https://github.com/ResistanceTo/MiniWatts/actions/workflows/build.yml)
 
-一个用 Apple 私有 API 做的 iPhone 和 iPad 电池与充电信息 app。它读取设备自己的电源管理传感器——也就是 iOS 用来控制充电的那一套——显示充电器正在输出多少、其中有多少真正进到电芯、剩下的以多少热量散掉，以及这期间设备里每一个温度传感器的读数。
+一个用 Apple 私有 API 做的 iPhone 和 iPad 电池与充电信息 app。它读取设备自己的电源管理传感器——也就是 iOS 用来控制充电的那一套——显示充电器正在输出多少、其中有多少真正进到电芯、有多少用在设备自身的负载和转换损耗上，以及这期间设备里每一个温度传感器的读数。
 
 | 功率 | 温度 | 充电器 | 历史 |
 |:-:|:-:|:-:|:-:|
@@ -76,6 +76,12 @@ rustup target add aarch64-apple-ios
 ```bash
 ./scripts/build-ipa.sh                             # 不签名，Releases 发布的就是这个
 TEAM_ID=ABCDE12345 ./scripts/build-ipa.sh signed   # 签名，装自己的设备
+```
+
+测试不需要真机，在 Mac 上就能跑；CI 也会先跑完测试再构建：
+
+```bash
+./scripts/test.sh
 ```
 
 [`CLAUDE.md`](CLAUDE.md) 是这个项目的工程笔记：沙盒具体封了哪些 API、结论是怎么验证出来的、每个传感器最后查明是什么，以及这个项目已经踩过的 Swift 6 隔离陷阱。

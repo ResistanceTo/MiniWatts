@@ -35,19 +35,35 @@ check "no code signature" $r
 [ -n "$(find "$APP" -name embedded.mobileprovision -print -quit)" ] && r=1 || r=0
 check "no provisioning profile" $r
 
-# A home directory in any file means a build path survived.
-if grep -rlq "/Users/" "$APP" 2>/dev/null; then
-  echo "  FAIL  no absolute build paths"
-  echo "        found in:"
-  grep -rl "/Users/" "$APP" 2>/dev/null | sed "s|$WORK|...|" | sed 's/^/          /'
-  fail=1
+# Whether any file of the app contains one of the given texts. A search that fails is not
+# a clean result, so anything but "found" and "not found" stops the check.
+contains() {
+  local status=0 text
+  for text in "$@"; do
+    [ -n "$text" ] || continue
+    status=0
+    LC_ALL=C grep -rlF -- "$text" "$APP" >"$WORK/found" || status=$?
+    case "$status" in
+      0) return 0 ;;
+      1) ;;
+      *) echo "searching the app failed (grep exit status $status)" >&2; exit 1 ;;
+    esac
+  done
+  return 1
+}
+
+# A home directory in any file means a build path survived. So does this checkout's own
+# path, which need not be under /Users at all.
+ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
+if contains "/Users/" "${HOME:-}" "$ROOT"; then
+  check "no absolute build paths" 1
+  sed "s|$WORK|...|; s|^|          |" "$WORK/found"
 else
   check "no absolute build paths" 0
 fi
 
 # Team identifiers are ten alphanumerics; look for the Apple keys that carry them.
-if grep -rlq "com.apple.developer.team-identifier\|application-identifier" "$APP" 2>/dev/null; then
-  r=1; else r=0; fi
+contains "com.apple.developer.team-identifier" "application-identifier" && r=1 || r=0
 check "no team identifier" $r
 
 echo "  info  bundle id: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" 2>/dev/null || echo '?')"

@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Reads the sensors from inside the widget extension, at refresh time.
 ///
@@ -7,39 +8,23 @@ import Foundation
 /// rarely running — so the extension does its own read, with the same IOKit and HID
 /// code the app uses.
 nonisolated enum ReadingProbe {
-    // A process gets exactly one working HID event client: a second one reads NaN for
-    // every service. The extension process can outlive a single refresh, so the client
-    // is created once and kept, and every read goes through the lock.
-    private static let lock = NSLock()
-    nonisolated(unsafe) private static var created = false
-    nonisolated(unsafe) private static var sensors: HIDSensors?
-    nonisolated(unsafe) private static var battery: IOKitBattery?
+    /// Created on the first refresh and kept: the extension's process can outlive a
+    /// refresh, and a second reader in it would read nothing. Unchecked because the
+    /// reader is not `Sendable`; every use of it is inside the lock.
+    private static let reader = OSAllocatedUnfairLock<SnapshotReader?>(uncheckedState: nil)
 
     /// Nil when nothing at all answered — no powerd, no registry, no sensors.
     static func read() -> ChargeReading? {
-        lock.lock()
-        defer { lock.unlock() }
-
-        if created {
-            // Charger-side sensors only exist while something is plugged in.
-            sensors?.rescan()
-        } else {
-            sensors = HIDSensors()
-            battery = IOKitBattery()
-            created = true
+        reader.withLockUnchecked { reader in
+            if let reader {
+                reader.rescan()
+            } else {
+                reader = SnapshotReader()
+            }
+            guard let snapshot = reader?.read().snapshot,
+                  snapshot.powerSource != nil || !snapshot.registry.isEmpty || !snapshot.sensors.isEmpty
+            else { return nil }
+            return ChargeReading(snapshot)
         }
-
-        let registry = battery?.readRegistryProperties() ?? [:]
-        let sources = battery?.readPowerSources() ?? []
-        let internalBattery = sources.first { ($0["Type"] as? String) == "InternalBattery" } ?? sources.first
-        let readings = sensors?.read() ?? []
-        guard internalBattery != nil || !registry.isEmpty || !readings.isEmpty else { return nil }
-
-        let snapshot = PowerSnapshot(date: .now,
-                                     registry: registry,
-                                     powerSource: internalBattery,
-                                     adapterDetails: battery?.readAdapterDetails(),
-                                     sensors: readings)
-        return ChargeReading(snapshot)
     }
 }

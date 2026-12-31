@@ -42,7 +42,7 @@ Batsie — reference only, no code incorporated
 https://github.com/leptos-null/Batsie
 ================================================================================
 
-`Core/Sensors/BatteryCenterBridge.swift` follows the real `BCBatteryDevice`
+`Core/Probes/BatteryCenterBridge.swift` follows the real `BCBatteryDevice`
 interface rather than guesswork, and two details of loading BatteryCenter from
 a sandboxed app — using NSBundle rather than dlopen, and prefixing the path
 with DYLD_ROOT_PATH so the same code works in the simulator — were learned
@@ -55,7 +55,7 @@ https://github.com/zhosix/ldprobe (AGPL-3.0)
 https://github.com/zhosix/sidekite
 ================================================================================
 
-`LoopbackTcpProvider` in `RemoteBattery/src/lib.rs` reaches the phone's own
+`LoopbackTcpProvider` in `RemoteBattery/src/loopback.rs` reaches the phone's own
 lockdownd without a VPN by the technique ldprobe and SideKite describe: an
 IPv4-mapped IPv6 destination on a socket bound to lo0. It was written from that
 description. No source from either project is reproduced here.

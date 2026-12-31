@@ -13,62 +13,104 @@ by several entries.
 
 ## Build and run
 
-- Plain Xcode project, no XcodeGen, no packages. `PBXFileSystemSynchronizedRootGroup`:
-  new files under `MiniWatts/` join the target automatically, do not edit the pbxproj.
+- Plain Xcode project, no XcodeGen, no packages. Every folder below is a
+  `PBXFileSystemSynchronizedRootGroup`: new files join its targets automatically, do not
+  edit the pbxproj.
 - iOS 17 deployment target, **Swift 6** language mode, Xcode 26+ required
   (`nonisolated` on type and extension declarations is Swift 6.2).
+- `./scripts/test.sh` — every test that needs no device, and exactly what CI runs: the
+  `MiniWattsTests` target (`Core/` and `Shared/` on macOS, Swift Testing, no host app), the
+  Rust tests, and the Swift-to-Rust import test. See *Tests*.
 - `./scripts/build-ipa.sh` — unsigned ipa, the distributable one; runs
   `verify-clean.sh` on itself and fails if the artifact carries identifying data.
 - `TEAM_ID=… ./scripts/build-ipa.sh signed` — for your own device. No default team
   lives in this repo; `DEVELOPMENT_TEAM` is empty in the pbxproj and Xcode will
   write yours back into it if you pick one in the UI. Do not commit that.
-- `.github/workflows/build.yml` builds, verifies and (on a `v*` tag) releases. CI pins an
-  older Xcode than a development Mac usually runs, and the two compilers disagree:
-  v1.3.0's first tag failed on a Swift 6 sending error that Xcode 27 accepted and CI's
-  Xcode 26.6 did not. A clean local `build-ipa.sh` is not enough — run the workflow by
+- `./scripts/check-strings.py`, after `build-ipa.sh` — compares both string catalogs with
+  what the compiler extracted. See *Localization*.
+- `.github/workflows/build.yml` tests, builds, verifies and (on a `v*` tag) releases. Only
+  the release job may write to the repository; the ones that build run every dependency's
+  build script. CI pins an older Xcode than a development Mac usually runs, and the two
+  compilers disagree: v1.3.0's first tag failed on a Swift 6 sending error that Xcode 27
+  accepted and CI's Xcode 26.6 did not. A clean local build is not enough — run the workflow by
   hand (`gh workflow run build.yml --ref master`) and tag only once it is green.
 - The simulator reads the **Mac's** battery through IOKit and has no HID sensors:
   fine for layout and for the adapter/PD panels, useless for anything sensor-driven.
 
 ## Layout
 
-- `Core/Sensors/` — the probes. `IOKitBattery` (dlsym'd IOKit + powerd), `HIDSensors`
-  (`IOHIDEventSystemClient`, one client per process, created once), `SensorProbe` (the
-  actor that owns both and does every read off the main actor: the tick, the Shortcuts
-  action and Raw data's inventory all queue on it, so the one HID client is never used
-  twice at once), `BatteryCenterBridge`, `ThermalMonitor` (`ProcessInfo.thermalState`,
-  public API), `SensorCatalog` (name → zone/label by whole-word keyword, never exact).
-- `Core/Model/` — `PowerSnapshot` merges all four sources and owns every derived value.
-  Anything derived from the HID readings is resolved **once, in `init`, and stored** —
-  it used to be computed per access, which meant a body asking for the battery
-  temperature four times did four linear scans and called `SensorCatalog.zone(for:)`
-  (which lowercases and splits) once per sensor per scan. Registry lookups stay
-  computed: those are single hash hits. Also here:
-  `LevelRateCheck` sets the level's rise against the cell sensors (see *Sensor notes*);
-  `EnergyAccumulator` integrates ∫V·I dt; `ChargeSession` + `SessionStore` persist charges
-  as one JSON file in Application Support; `ChargeForecast` is time to 80 % and to full
-  (see *Charge forecast*).
-- `Core/PowerMonitor.swift` — `@Observable`, 1 s tick, drives everything and owns session
-  lifecycle. Injected once in `MiniWattsApp`, read via `@Environment(PowerMonitor.self)`.
-  `headline` lives here rather than on the snapshot: its last fallback is the %-rate
-  estimate, which is derived across several snapshots and so is not a snapshot's to give.
-- `Design/` — palette (`Color.mw(light:dark:)`, no asset catalog entries), `Panel`/
-  `Metric`/`Pill`/`BarRow`, `PowerRing`, Swift Charts wrappers, `DeviceHeatMap` (an
-  iPhone or an iPad outline, see *iPad*), and `PanelLayout` — `PanelScroll`, the
-  scrolling column every page goes through, and `PanelColumns`, its two-column layout.
-- `Features/` — one folder per tab, plus Settings. `DebugView` (Raw data) is reached
-  from the bottom of Settings, not the main toolbar. It ships in release builds: its
-  probes answer questions only hardware this project does not have can answer, and
-  those answers arrive as dumps from people running the release. Nothing it reads may
-  be gated on `#if DEBUG` — `PowerMonitor.powerSources` was, and its panel reported no
-  power sources in every release build.
-- `Shared/` — the five files compiled into both targets: `ChargeReading`,
-  `ChargeActivityAttributes`, `WidgetSnapshot`, `ReadingWording`, `TemperatureDisplay`
-  (see *Temperature unit*). `Widgets/` — the app
-  side of the widget and the live activity (`WidgetPublisher`, `ChargeActivityController`),
-  driven from the tick. `Floating/` — the Picture in Picture readout; see *The floating
-  meter*. `Shortcuts/` — the Shortcuts action; see *Shortcuts*. `Widget/`, at the top
-  level, is the extension itself; see *Widgets and Live Activity*.
+Four source folders, by who compiles them:
+
+| Folder | Compiled into | Holds |
+| --- | --- | --- |
+| `Shared/` | app, widget, tests | reading the sensors, `PowerSnapshot`, what a glance shows |
+| `Core/` | app, tests | everything worked out from snapshots, history, pairing, probes |
+| `MiniWatts/` | app | SwiftUI, and whatever needs UIKit, AVKit or ActivityKit |
+| `Widget/` | widget | the extension's views |
+
+So a decision goes in `Core/`, where a test can reach it, and a view only words and
+colours it. Keep `Shared/` free of copy the widget does not show: its strings are extracted
+into the widget's catalog as well.
+
+- `Shared/Sensors/` — the readers. `DynamicLibrary` (dlopen/dlsym), `IORegistry`,
+  `IOKitBattery` (registry entry + powerd), `HIDSensors` (`IOHIDEventSystemClient`, one
+  client per process), and `SnapshotReader`, which owns both and is the one way a process
+  reads anything. `SensorCatalog` sorts a name into a zone by whole-word keyword, never
+  exactly. `PairedReading` is a registry entry from the pairing file and how it is merged.
+- `Shared/Snapshot/` — `PowerSnapshot` merges all sources. Everything derived is resolved
+  **once, in `init`, and stored** — it used to be computed per access, which meant a body
+  asking for the battery temperature four times did four linear scans, and the USB-PD menu
+  was decoded and sorted again by every property that looked at it. Its parts are types of
+  their own: `PowerRails`, `TemperatureSummary`, `BatteryGauge` (the registry entry),
+  `PowerAdapter` with `PDProfile`; `PowerSnapshot+InputPath` has the single-sample cable
+  figures. `RawProperties` wraps every raw dictionary and is the only `@unchecked Sendable`
+  claim made about them.
+- `Shared/Reading/` — `ChargeReading` and its wording, the live activity's and the widget
+  file's payloads.
+- `Core/Monitor/` — `PowerMonitor` (`@Observable`, 1 s tick) feeds each snapshot through
+  the types below in order and publishes what comes out; it holds no rules of its own
+  beyond that order. `SensorProbe` is the actor that owns the process's `SnapshotReader`
+  and does every read off the main actor: the tick, the Shortcuts action and Raw data's
+  inventory all queue on it, so the one HID client is never used twice at once.
+  `AppSettings` has every preference and its storage key.
+- `Core/Estimates/` — what several snapshots say together: `LevelRateEstimator` and
+  `GaugeRateEstimator` (one `ChargeRate` each; the gauge's wins), `ChargeForecast`,
+  `LevelRateCheck`, `ChargeHoldFilter`, `PathResistanceMeter`, `TrapezoidIntegral`; and what
+  one snapshot means: `ChargePathDiagnosis`, `InputShortfall`, `DashboardFigures`,
+  `PackEnergy`.
+- `Core/History/` — `SessionRecorder` turns ticks into a `ChargeSession`, `ChargeHistory`
+  (`@Observable`) keeps the finished ones, `SessionStore` puts both on disk. `ChartSeries`
+  and `Sparkline` are what the charts draw.
+- `Core/Archive/`, `Core/Pairing/`, `Core/Probes/` (BatteryCenter and the accessory
+  registry), `Core/Glances/` (when the live activity, the widget file and the keep-alive
+  act, and `ReadingMetric`, the readings a glance or a shortcut can ask for),
+  `Core/Support/` (`JSONFile`, `RawDataReport`, the parsers of what is typed).
+- `MiniWatts/App/` — the entry point and the tabs. `Design/` — palette, components, page
+  layout, charts. `Features/` — one folder per tab, plus Settings, Raw data and `Common/`.
+  `Glances/` — the floating meter, the live activity, the widget publisher and the
+  keep-alive, all driven by `GlanceCoordinator`. `Shortcuts/`.
+- `RemoteBattery/` — the Rust library behind the pairing file.
+
+`PowerMonitor` owns the one `RemoteBattery` and the one `SensorProbe`; nothing is a
+singleton. `headline` lives on the monitor rather than on the snapshot: it is
+`ChargeReading`'s answer plus one fallback, the rate estimate, which is derived across
+several snapshots and so is not a snapshot's to give.
+
+Raw data is reached from the bottom of Settings, not the main toolbar. It ships in release
+builds: its probes answer questions only hardware this project does not have can answer,
+and those answers arrive as dumps from people running the release. Nothing it reads may be
+gated on `#if DEBUG` — `PowerMonitor.powerSources` was, and its panel reported no power
+sources in every release build.
+
+## Tests
+
+`Tests/` is compiled together with `Core/` and `Shared/` into one macOS bundle, so there is
+no module to import and nothing to list. It must stay free of hardware: no test creates an
+`IOKitBattery`, `HIDSensors`, `RemoteBattery` or `PowerMonitor`. `PAIRED_BATTERY` is set for
+the iphoneos SDK alone, so everything about the Rust library compiles away there, as it does
+in the simulator; `RemoteBattery/swift-tests/` is the one program that links it.
+
+A rule measured on a device belongs in a test with the figures it was measured with.
 
 ## Swift 6 isolation
 
@@ -80,10 +122,12 @@ main-actor isolated unless it says otherwise. Consequences that have already bit
   dynamic colour while rendering. Under Swift 6 the compiler inserts an executor
   check there, and the app **traps on the first frame that paints a gradient**. It
   compiles fine either way — this is a runtime crash, not a build error.
-- The whole `Core/` layer is `nonisolated`: it has no UI in it, and nonisolated
+- `Core/` and `Shared/` are `nonisolated`: there is no UI in them, and nonisolated
   protocol requirements (`Shape`, `Layout`, `Identifiable`, `Codable`) cannot be
-  witnessed by main-actor-isolated members. `PowerMonitor` and `ThermalMonitor`
-  stay on the main actor — they are `@Observable` UI state.
+  witnessed by main-actor-isolated members. The `@Observable` classes stay on the main
+  actor — `PowerMonitor`, `ThermalMonitor`, `ChargeHistory`, `AppSettings`,
+  `BatteryArchive`. In `Shared/` write `nonisolated` out: the widget target has no default
+  isolation, so leaving it off compiles there and means something else in the app.
 - `deinit` is nonisolated in Swift 6 and cannot touch isolated stored properties.
   `ThermalMonitor` therefore has no notification observers to tear down; it is
   polled from the one-second tick instead, which costs nothing and covers the same
@@ -92,27 +136,41 @@ main-actor isolated unless it says otherwise. Consequences that have already bit
 ## Sessions and the app lifecycle
 
 A charge session ends when the **charger is unplugged**, not when the app leaves the
-foreground. Three things make that work and they are easy to undo by accident:
+foreground. What makes that work is easy to undo by accident:
 
-- `RootView` calls `monitor.pause()` on `.background` only. It used to call a `stop()`
-  that closed the session on anything that was not `.active`, and `.inactive` fires for
-  a pulled-down Control Center, the app switcher, an incoming call and the screen
-  locking — so an overnight charge was recorded as a scatter of two-minute fragments.
-- `closeSessionIfNeeded` dates the end from `lastConnectedObservation`, the last tick
-  that actually saw a charger, not from `.now`. Unplug while the app is suspended and
-  the first tick after it wakes is the first that knows; `.now` there would stretch the
-  session across however long the app was away.
-- Settings has *keep the screen on while charging*, default on, applied in `RootView`
-  (`isIdleTimerDisabled`) and gated on the phone being plugged in. Sensors can only be
-  read while the app runs, so without it the screen locks and a full charge can never be
-  recorded. UIKit stays in the view layer; `Core` only holds the preference. The other
-  way to keep the tick alive is the floating meter, which runs through a locked screen.
+- The app's phase is the whole app's, not a window's: `GlanceCoordinator` listens for
+  UIKit's *did become active* and *did enter background*. `scenePhase` in a view is that
+  window's phase, and on an iPad with two windows open, closing one paused the monitor
+  under the other. *Inactive* is ignored: it fires for a pulled-down Control Center, the app
+  switcher, an incoming call and the screen locking, and when it ended the session an
+  overnight charge was recorded as a scatter of two-minute fragments.
+- `SessionRecorder` dates the end from the last tick that actually saw a charger, not from
+  now. Unplug while the app is suspended and the first tick after it wakes is the first
+  that knows; `.now` there would stretch the session across however long the app was away.
+- After a hole of more than ten seconds the recorder looks at what is plugged in. A charger
+  that names itself differently, or a level more than five points lower, is another charge:
+  the session is closed where it was last seen and a new one begins.
+- The level, the adapter's name and the wireless flag are all filled in when they first
+  appear. On the tick that sees a charger its sensors are not listed yet.
+- Settings has *keep the screen on while charging*, default on, applied by
+  `GlanceCoordinator` (`isIdleTimerDisabled`) while the app is in front and a charger is
+  connected. Sensors can only be read while the app runs, so without it the screen locks
+  and a full charge can never be recorded. The other ways to keep the tick alive are the
+  floating meter and the background keep-alive, which run through a locked screen.
 
-`SessionStore` encodes and writes on its own serial queue, coalescing bursts, and the
-load in `PowerMonitor.init` is a `Task`. At the ceiling — 60 sessions × 1,500 samples —
-the file is several megabytes, and doing that inline was a stall before the first frame
-and again every thirty seconds during a charge. `persist()` is a no-op until `isLoaded`,
-or a save landing before the load would truncate the history to nothing.
+**The history is two files**, `charge-sessions.json` for the finished sessions and
+`charge-session-open.json` for the one in progress. A charge is saved every thirty seconds
+and only the open session has changed; in one file, sixty sessions × 1,500 samples —
+15 MB, a third of a second to encode on an M-series Mac — were written out each time. The
+order matters when a session ends: into the history first, out of the open file second, and
+a copy found in both is dropped on load. An open session inside the old single file is
+still closed and kept. `SessionStore` works on its own serial queue, coalescing bursts.
+
+`ChargeHistory` writes nothing until `isLoaded`. A file that cannot be *decoded* is moved
+aside (`JSONFile`, which the battery archive uses too). One that cannot be *read* leaves
+`isLoaded` false: the history stays as it is on disk, Raw data says why, and the next
+`start()` tries again. Reading that as "no file yet" would have replaced the history with
+an empty one.
 
 ## Localization
 
@@ -140,18 +198,20 @@ panel header reads `12 sensors` on one screen and `iPhone17,2` on the next, and 
 hardware name must never reach the catalog as a lookup key. `SensorCatalog.label(for:)`
 returns `LocalizedStringResource?` — nil means "show the raw sensor name".
 
-Watch for: `String(format:)` still hardcodes the decimal separator, and
-`Formatting.duration` hardcodes h/m/s. `Formatting.timestamp`/`clock` were moved to
-`Date.FormatStyle` and do follow the locale; so does the charge forecast's duration
-(`Duration.formatted(.units(…))`).
+Numbers become text in `Formatting` and `TemperatureDisplayUnit` and nowhere else. Both
+follow the region's decimal separator, and both write a nil as the dash. The raw dump, a
+sensor's `formatted` value and the exclusion reasons keep a point everywhere, so that dumps
+from different regions can be compared. `Formatting.duration` still hardcodes h/m/s.
 
 **A literal `%` in a string with an interpolation is keyed as `%%`.** `"…past 80%, …
 \(x)"` is extracted and looked up as `…past 80%%, …`; a key that stores it with one `%`
 never matches and the string shows in English. Adapter's one-sample resistance note was
 like that for several releases. A string with no interpolation keeps its single `%` (`To 80%`).
-`xcodebuild` does not sync the catalog, Xcode's IDE build does: to see what the extractor
-emits without opening Xcode, read the `.stringsdata` files under the build's
-`Objects-normal/arm64/` and diff their keys against the catalog.
+`xcodebuild` does not sync the catalog, Xcode's IDE build does, so a missing key passes
+every build: all of Raw data was English on a Chinese phone for several releases that way.
+`scripts/check-strings.py` reads the `.stringsdata` files of the last `build-ipa.sh` and
+fails on a key that is missing, untranslated or unused. CI runs it. It wants the device
+build, because the simulator leaves out the pairing code.
 
 ## Verified blocked (don't retry)
 
@@ -235,12 +295,12 @@ drew 3.9 W. Use it for the rating, never for live draw.
 **An AVS profile is listed like a fixed one, by its top voltage.** An iPhone 18 Pro on an
 SPR AVS charger (PR #38) listed 5, 9, 12, 15 and 20 V and then a second `20000 × 3000`,
 with `UsbHvcHvcIndex` on that last one, `AdapterVoltage` 18000, `Current` 3000 and 17.52 V
-at the port. Nothing in the entry marks it, so `adapterProfiles` goes by the order USB PD
+at the port. Nothing in the entry marks it, so `PDProfile.parse` goes by the order USB PD
 prescribes — fixed first, rising, one per voltage — and the page marks the result inferred.
 Checked by users on an 18 Pro and an iPhone Duo; a 17 Pro, which has no AVS, stays on a
 fixed profile. Three things follow:
 
-- `AdapterVoltage` tracks an AVS supply, so `negotiatedContract` takes the adapter's own
+- `AdapterVoltage` tracks an AVS supply, so `PowerAdapter.contract` takes the adapter's own
   fields before the menu. The two agree on every fixed PD profile in the dumps. The cable
   figures work on AVS: the drop is taken from the voltage in force, and each step starts a
   new fit. `isInputSagging` stays false there, and `mayReadHalfInput` goes by the top of
@@ -250,14 +310,14 @@ fixed profile. Three things follow:
 - Above 20 V the order starts over, so a 28 V entry after an adjustable one is still
   fixed. That part is the standard's word alone; no iOS menu above 20 V has been seen.
 
-`Tests/PDProfileTests.swift` holds the menus from the issues; its second line is how to run it.
+`Tests/Snapshot/PDProfileTests.swift` holds the menus from the issues.
 
 **A `UsbHvcMenu` entry of 65535 mV × 65535 mA is not a fixed profile — most likely an
 adjustable one, and most likely PPS, inferred.** An iPhone 18 Pro Max on a 45 W charger
 listed five fixed profiles and then two of these (#16). The menu has only `MaxVoltage` and
 `MaxCurrent`, which cannot describe a range, and USB PD always puts adjustable supplies
-after the fixed ones. `adapterProfiles` keeps them out;
-`adapterUnreportedProfileIndices` lists them, and the Adapter page shows them as
+after the fixed ones. `PowerAdapter.profiles` keeps them out;
+`unreportedProfileIndices` lists them, and the Adapter page shows them as
 "Adjustable · range not reported", marked inferred. When `UsbHvcHvcIndex` points at one
 (`isOnUnreportedProfile`), the cable figures refuse — neither the single-sample drop nor
 the fit holds on a supply whose voltage the phone moves unseen — and Raw data says so. No
@@ -265,7 +325,7 @@ dump has been taken in that state, so what `AdapterVoltage` reads then, and whet
 phone ever selects one, is not known.
 
 **No discharge-current sensor exists.** Discharge power comes from the %-rate estimate
-against a pack energy the user sets in Settings. Until they do, `PowerMonitor.modelRating`
+against a pack energy the user sets in Settings. Until they do, `PackEnergy.modelRating`
 supplies it for the few models a rating was found for (18 Pro Max 21.75 Wh, 17 Pro Max
 19.7 Wh), and 15 Wh otherwise. Keep that table to checked figures: a wrong default is
 shown to the user as a number. powerd's `Current Capacity` came in multiples of 5 in all
@@ -276,24 +336,24 @@ four iOS 27 dumps in the issues, iPhone 11 included.
 - `PMU tcal` reads exactly 51.8 °C in every sample while its neighbours move several
   degrees. It is a calibration constant. Excluded from anything that ranks sensors by
   heat, still listed in its zone — and that exclusion has to happen at the **grouping**,
-  not only at `hottestSensor`. `temperaturesByZone` used to sort a zone's readings by
+  not only at ``hottest`. The zones used to sort their readings by
   value and hand out `.first`, which made `tcal` the SoC zone's representative: the heat
   map showed a permanently red 52° SoC pin while the "Hottest" readout an inch below it,
-  which did exclude `tcal`, said 44°. `ZoneTemperatures.hottest` is the live-only
-  maximum; `readings` keeps everything, with constants sorted last.
+  which did exclude `tcal`, said 44°. `ZoneTemperatures.representative` is live-only;
+  `readings` keeps everything, with constants sorted last.
 - **Sensors are identified by SMC key, not name.** Each service's `LocationID` is the
-  four-letter SMC key in ASCII (`0x49513075` = `IQ0u`); `HIDSensors.Reading.key` carries
+  four-letter SMC key in ASCII (`0x49513075` = `IQ0u`); `SensorReading.key` carries
   it, and Raw data prints it beside the name. Names repeat across keys (`PMU tdie1` is
   both TP1b and TP1l), and **iOS 27 publishes every key through two services** — every
-  sensor appears twice in an iPhone 18 Pro Max dump. `PowerSnapshot.mergingCopies`
+  sensor appears twice in an iPhone 18 Pro Max dump. `SensorReading.mergingCopies`
   averages the copies of a key into one reading, never sums them: ChargeSpeed found one
   service read twice 2 ms apart varies as much as the copies differ, and meters matched
-  a single copy at 14–30 W. Everything derived reads `PowerSnapshot.readings`, the merged
-  list; `sensors` stays unedited for Raw data. A service with no key falls back to its name.
+  a single copy at 14–30 W. Everything derived reads the merged list;
+  `PowerSnapshot.sensors` stays unedited for Raw data. A service with no key falls back to its name.
 - Four separate sensors are all named `gas gauge battery` (ChargeSpeed: TG0B, TG0C, TG0H,
-  TG0V; TG0B is the one that runs hot). `HIDSensors.Reading.id`
+  TG0V; TG0B is the one that runs hot). `SensorReading.id`
   therefore includes the service index — name alone gave `ForEach` duplicate ids.
-  `PowerSnapshot.batteryTemperature` now uses the median of the live battery-zone
+  `TemperatureSummary.battery` is the median of the live battery-zone
   readings, so one duplicate service reporting a high value cannot become the phone's
   representative battery temperature; the Thermal page names the aggregation and keeps
   every indexed source visible below it. The battery zone's `representative` — the heat
@@ -327,10 +387,10 @@ four iOS 27 dumps in the issues, iPhone 11 included.
 - `PMU tdie14`–`tdie17` appear in the service list but return NaN; they are skipped.
 - **NaN is not the only "nothing here".** Users on other models reported a charge IC at
   −9199.4 °C, and the app drew it on the heat map as a temperature.
-  `HIDSensors.plausibleCelsius` (−40…150) is applied where `PowerSnapshot` decides what
-  counts as a temperature, not in `read()` — the reading stays in `sensors`, which Raw
+  `SensorReading.plausibleCelsius` (−40…150) is applied where `TemperatureSummary` decides
+  what counts as a temperature, not in `read()` — the reading stays in `sensors`, which Raw
   data shows unedited, and never reaches a zone, the heat map or a widget.
-  `registryTemperature` goes through the same check, since its ÷100 scaling is only
+  The registry's `Temperature` goes through the same check, since its ÷100 scaling is only
   known to hold on the models checked here.
   Only temperature is filtered. Volts and amps do have sentinels — iOS 27 PMU rails
   (`ildo*`, `vbuck*`, `vldo*`) read 14,800–16,450 or below −17,000, an iPad's `vldo*`
@@ -373,7 +433,7 @@ four iOS 27 dumps in the issues, iPhone 11 included.
     `inputCurrentUtilisation`, the resistance fit) refuse, since a halved current would
     be blamed on the cable, and the Adapter page shows the caution instead of its
     headroom reason.
-  - `LevelRateCheck`, in `PowerMonitor`, sets the battery level's rise (as watts, against
+  - `LevelRateCheck`, fed by `LevelRateEstimator`, sets the battery level's rise (as watts, against
     the pack energy) beside the integral of the cell sensors' watts over the same
     stretch — the one comparison that does not lean on the sensors being checked. It
     needs a 3 % rise over 90 s, 90 % of it watched; a ratio ≥ 1.6 says the sensors are
@@ -390,21 +450,17 @@ The `WidgetExtension` target lives in `Widget/`: one Home Screen and Lock Screen
 app, but **without** `SWIFT_DEFAULT_ACTOR_ISOLATION`: WidgetKit's providers are
 nonisolated, and the extension has no main-actor state to protect.
 
-**Shared code is listed in the pbxproj, not kept in a folder.** The extension compiles
-ten files from `MiniWatts/` — the sensor readers, `PowerSnapshot` and what it depends
-on, and the five files in `MiniWatts/Shared/`. They are named in a
-`PBXFileSystemSynchronizedBuildFileExceptionSet` on the `MiniWatts` folder with
-`target = WidgetExtension`. For a folder that *is* synchronised into a target an exception
-set removes files; for one that is not, it adds them — confirmed by the extension's build,
-which compiles exactly those eight and nothing else from the app. A new file the widget
-needs has to be added there, or ticked under Target Membership in Xcode, which writes the
-same entry. Keep shared files free of UI and of the app-only model: the initialiser that
-turns a `ChargeSession` into a `WidgetSnapshot.Session` lives in `MiniWatts/Widgets/` for
-exactly that reason.
+**Shared code is the `Shared/` folder.** It is a synchronised root group of the app, the
+extension and the tests alike, so a file dropped in there is compiled into all three and a
+file anywhere else into none of the extension. It used to be a list of ten files in a
+`PBXFileSystemSynchronizedBuildFileExceptionSet`, and a new one that was not added there
+built in the app and failed in the widget. Keep it free of UI, and of copy the widget does
+not show. What an ordinary `ChargeSession` looks like to the widget is worked out on the
+app's side, in `Core/Glances/`.
 
 **The extension reads the sensors itself.** `ReadingProbe` runs the app's IOKit and HID code
-at every timeline refresh. It keeps a single `HIDSensors` for the life of the process: a
-second client in one process reads NaN, and the extension's process can outlive a refresh.
+at every timeline refresh. It keeps a single `SnapshotReader` for the life of the process: a
+second HID client in one process reads NaN, and the extension's process can outlive a refresh.
 The App Group file the app writes (`WidgetSnapshot`, `group.org.zhaohe.MiniWatts`) is a
 fallback plus the last finished charge, and may not exist at all — re-signing tools differ
 on whether they carry an App Group entitlement over, and AltStore only grants custom
@@ -416,14 +472,15 @@ SideStore. A widget that shows the level but never watts means the first did not
 
 **Refresh is iOS's call.** A timeline asks to be refreshed after 5 minutes when plugged in
 and 30 on battery; iOS fits that to a budget of roughly one refresh every 15–60 minutes. The
-app calls `WidgetCenter.reloadAllTimelines()` on plugging in, unplugging and a finished
-session — requests made by the foreground app do not count against the budget. Every widget
+app calls `WidgetCenter.reloadAllTimelines()` on plugging in, unplugging, a finished
+session and a changed temperature unit — requests made by the foreground app do not count against the budget. Every widget
 says when its numbers were taken, and whether the extension read them or the app did.
 
 **The live activity is driven by the app alone.** No push updates: those need an APNs server
 and a certificate tied to a developer team, and a re-signed copy could never receive them.
 So `ChargeActivityController` starts an activity only while the app is in front; sends an
-update at most every 5 s and at least every 20 s; gives each update a stale date 45 s out, so
+update at most every 5 s and at least every 20 s (`ActivityUpdatePolicy`); gives each update a
+stale date 45 s out, so
 a suspended app's last reading is shown as paused rather than as current; ends the activity
 two minutes after unplugging, or at once if the setting is turned off; and adopts an activity
 left over from a killed run instead of starting a second one. All of that needs the app to be
@@ -449,11 +506,11 @@ an activity about 160 pt, and a first version that stacked each reading as icon,
 value three lines high came to about 195 pt — the system clipped its top and bottom, ate the
 padding, and shrank each cell's text by a different factor.
 
-**The widget has its own palette and its own string catalog.** It does not compile
+**The widget has its own colours and its own string catalog.** It does not compile
 `Theme.swift`: `Color.mw` wraps a trait-resolution closure, and a widget is archived and drawn
-by the system, so `WidgetPalette` resolves the same hex values against `colorScheme` itself.
-`Widget/Localizable.xcstrings` holds the widget's copy plus the shared files' strings, copied
-across from the app's catalog so they do not turn up as new and untranslated.
+by the system, so `WidgetPalette` resolves against `colorScheme` itself. The hex values and the
+temperature steps are data both sides read, `Shared/Support/PaletteValues.swift`.
+`Widget/Localizable.xcstrings` holds the widget's copy plus the strings of `Shared/`.
 
 **Packaging.** An extension is a bundle of its own inside `PlugIns/`, with its own executable,
 signature directory and debug map. `build-ipa.sh` strips and de-signs every `.appex` as well
@@ -463,7 +520,7 @@ and AltStore offers to drop extensions to stay under that, which drops the widge
 
 ## The floating meter
 
-`Floating/` puts the live reading in a Picture in Picture window, started by hand from
+The floating meter puts the live reading in a Picture in Picture window, started by hand from
 Settings. It exists because neither glance can show a number that moves while the app
 is away: a widget shows what it read at its last timeline reload and iOS grants
 roughly one reload every 15 to 60 minutes, and a live activity can only be updated by
@@ -475,7 +532,8 @@ system keeps alive by itself: it wants frames, so the process runs, and the one-
 tick keeps reading sensors.
 
 - **`UIBackgroundModes = audio` is the price** — see *Performance*. Nothing is ever
-  played: the session is `.playback` with `.mixWithOthers` and carries no audio, and
+  played: the session (`PlaybackSession`, which the background keep-alive holds as well, so
+  that neither ends it under the other) is `.playback` with `.mixWithOthers` and carries no audio, and
   `shouldProhibitBackgroundAudioPlayback` returns false, so whatever the phone was
   playing keeps playing.
 - **The layer has to be on screen.** `RootView` keeps `FloatingMeterStage` — the host
@@ -484,7 +542,7 @@ tick keeps reading sensors.
   that is not in the hierarchy and closes the window when the source goes away, which
   rules out hosting it in the Settings sheet, the obvious place for a preview. Settings
   shows a plain SwiftUI copy of the frame instead.
-- **Frames are rendered, not captured.** `ImageRenderer` draws `FloatingMeterTelemetryFrame`
+- **Frames are rendered, not captured.** `ImageRenderer` draws `FloatingMeterFrame`
   at 640 × 360 @1× into a pooled BGRA `CVPixelBuffer`, then a `CMSampleBuffer` tagged
   `DisplayImmediately` — there is no timebase on the layer, each frame is shown when it
   arrives. A failed renderer stays failed until it is flushed and silently swallows
@@ -509,10 +567,12 @@ tick keeps reading sensors.
   a start the system silently ignores (it answers neither the window nor the delegate)
   is reported as `.notReady`, and a `.starting` that is never confirmed times out after
   six seconds.
-- **The tick feeds every glance now.** `PowerMonitor.onTick` replaced `RootView`'s
+- **The tick feeds every glance.** `PowerMonitor.onTick` replaced an
   `onChange(of: monitor.snapshot.date)`: SwiftUI stops updating views once the app is
   off screen, which is exactly when the window is the only thing still showing a
-  number. `RootView` also skips `monitor.pause()` while the window is open.
+  number. `GlanceCoordinator` installs it, and ends every tick on one rule: in the
+  background with neither the window nor the keep-alive running, nothing keeps the process
+  up, so the monitor is paused and the widget file flushed before iOS suspends it.
 
 Unverified on a device when this was written: that PiP starts from a host that small,
 that `IOHIDEventSystemClient` still answers once the app is in the background, and how
@@ -620,9 +680,11 @@ that, which is why `Backdrop`'s `.animation(_:value: glow)` restarted an 0.8 s
 full-screen `plusLighter` animation every second on the Thermal tab for a temperature
 that had not moved. Every palette entry is now a `static let`; keep it that way.
 
-`MiniWatts/Info.plist` holds **only keys that have no build setting**: `UIBackgroundModes`,
+`MiniWatts/Info.plist` holds the keys that have no build setting: `UIBackgroundModes`,
 without which Picture in Picture will not start, and `CFBundleDocumentTypes` with
-`UTImportedTypeDeclarations`, which are what offer MiniWatts for an analytics log.
+`UTImportedTypeDeclarations`, which are what offer MiniWatts for an analytics log. The one
+exception is the Local Network sentence, which a build setting would repeat for each
+configuration.
 Everything else in the bundle comes from `GENERATE_INFOPLIST_FILE` plus the
 `INFOPLIST_KEY_*` settings, which are merged with the file. Put new keys in
 `INFOPLIST_KEY_*`.
@@ -654,8 +716,10 @@ and only on the tab in front: 7–9 ms in the same run. The rules that keep it t
 
 - A page reads the monitor only inside the closures it hands `PageScaffold`, never in
   its own body. `glow` is an autoclosure for exactly this.
-- `RootView` reads nothing that changes every tick. `ScreenAwakeHolder` is the leaf that
-  does it instead.
+- `RootView` reads nothing that changes every tick. The idle timer is
+  `GlanceCoordinator`'s, from the tick.
+- The history is `ChargeHistory`'s, not the monitor's, so that a list of sixty sessions
+  depends on the sessions. The panel for the charge in progress reads the monitor by itself.
 - `TabPage` decides whether a tab is built from the tab's own appear and disappear.
   Deciding it in `RootView` from the selection had no effect: a hidden tab never gets
   its parent's update, so it kept its page and went on updating it.
@@ -700,12 +764,18 @@ snapshot assembly have moved to `SensorProbe`, an actor outside the main actor;
 after these changes, shipped in v1.4.1: no hitch. Not yet re-recorded with Time
 Profiler.
 
+**Off the main thread, a snapshot is still work done once a second for as long as the app
+runs**, a night's background charge included. Building one from ninety sensors took about
+540 µs, nearly all of it lowercasing and splitting the same ninety names again; with the
+names' traits kept (`SensorCatalog.traits`) and the USB-PD menu decoded once it takes
+about 60 (release build, M-series Mac, invented readings; not measured on a phone).
+
 ## iPad
 
 The target has included the iPad family since v1.5.1 (#13), and lays out as an iPad app
 rather than a phone app on a bigger screen (#22).
 
-- **Two columns from 960 pt wide** (`widePanelsMinimumWidth`): every iPad in landscape
+- **Two columns from 960 pt wide** (`DeviceForm.twoColumnMinimumWidth`; 600 pt on an iPhone Duo, for its inner screen): every iPad in landscape
   and the 13-inch in portrait. Narrower — an 11-inch in portrait, Split View, Slide Over
   — stays one column capped at 760 pt. `PanelColumns` fills in reading order, first
   panels down the left, and splits where the columns come out closest in height. It is
@@ -788,7 +858,7 @@ runs over that path and returns all 48 keys.
   A successful import says nothing about service availability. Connected requires an
   `IOPMPowerSource` read with fields beyond the local pair. No pairing prompts.
 - **Lockdown.** `LocalWiFiAddress` selects a native IPv4 address of this device on a current
-  Wi-Fi interface. Rust connects through `LoopbackTcpProvider` (in `lib.rs`), not idevice's
+  Wi-Fi interface. Rust connects through `LoopbackTcpProvider` (in `loopback.rs`), not idevice's
   `TcpProvider`: the sandbox denies a direct connect to the phone's own lockdownd on 62078,
   so the provider opens an `AF_INET6` dual-stack socket bound to `lo0` (`IPV6_BOUND_IF`) and
   connects to the device's own address as an IPv4-mapped IPv6 destination (`::ffff:a.b.c.d`),
@@ -800,12 +870,13 @@ runs over that path and returns all 48 keys.
   ldprobe / SideKite description (AGPL; no ldprobe code is used; see `NOTICE`). The RP endpoint, gateway discovery and
   RSD tunnel are never used for this record. If iOS refuses the connection, leave the error
   visible and continue standard sampling. Test with Wi-Fi on and no VPN; a loopback VPN is not
-  needed. Needs an IPv4 Wi-Fi (or Personal Hotspot `bridge100`, untested) interface — pure
+  needed. A network change closes the session only when this device's own address changed:
+  the route is lo0, and closing it closes the heartbeat with it. Needs an IPv4 Wi-Fi (or Personal Hotspot `bridge100`, untested) interface — pure
   cellular without a hotspot has no locally deliverable IPv4 and cannot reach lockdownd.
 - **Heartbeat.** iOS keeps the services of a network host only while the host holds a
   `com.apple.mobile.heartbeat` connection and answers it. Without one the service connects,
   finishes TLS and is closed before the first reply: "peer closed connection without sending
-  TLS close_notify", seen on iPhone18,4 / iOS 27.3.1. `connect_lockdown` opens the heartbeat
+  TLS close_notify", seen on iPhone18,4 / iOS 27.3.1. `Lockdown::connect` starts the heartbeat
   before `diagnostics_relay`. The rules are pymobiledevice3's, measured on iOS 27.2 (*The
   heartbeat* in its `misc/understanding_idevice_protocol_layers.md`):
   - They go by pairing record, not by connection. Another program answering a heartbeat with
@@ -813,12 +884,19 @@ runs over that path and returns all 48 keys.
     unless nothing else uses that record**. That is the likely reason the first version,
     which had no heartbeat, read all 48 keys.
   - When any heartbeat of the record closes, iOS drops every service of the record about ten
-    seconds later. So `Session` keeps its heartbeat across reconnects; reopening it with each
-    would drop the new connection in turn. `Session::read` reconnects within the call and
-    reports only a failure with both the service and the heartbeat new.
+    seconds later. So `Lockdown` keeps its heartbeat across reconnects; reopening it with each
+    would drop the new connection in turn. `Lockdown::read` reconnects within the call and
+    reports only a failure with both the service and the heartbeat new. Each of its attempts
+    has its own time: under one deadline for all of them, a read interrupted by a suspension
+    came back too late to reconnect.
   - Remote Pairing's tunnel needs none.
-- idevice prints every socket error as "device socket io failed". `reason` in `lib.rs` takes
-  the cause from its source; use it instead of formatting an `IdeviceError` directly.
+- idevice prints every socket error as "device socket io failed". Run each step through
+  `Steps::run` (`error.rs`): it names the step, takes the cause from the error's source, and
+  adds the advice about loopbacks only where a loopback can be to blame. Never format an
+  `IdeviceError` directly.
+- Names are looked up on a plain thread (`resolve` in `remote.rs`), not by tokio, whose
+  runtime waits for a lookup when it is dropped: a DNS server that did not answer held the
+  reader thread long past every timeout here.
 - **Remote Pairing.** The gateway and port discovery notes below apply only to RP files.
 
 - **The loopback.** Remote Pairing refuses a connection from the device itself, so the
@@ -834,13 +912,13 @@ runs over that path and returns all 48 keys.
   Every one of them passes the whole 49152–65535 range through unchanged.
 - **The port is the system's, not ours.** Remote Pairing listened on 49152 for a long
   time and moved to 56687 with iOS 27.3 (24C69); an update or a restart can move it
-  again. So it is discovered (`mwrp_discover` in `lib.rs`, called by
-  `RemoteBattery.discoverEndpoint`):
+  again. So it is discovered (`discovery.rs`, called by `RemoteBattery.findEndpoint`):
   1. the remembered port (`remotePairingLastAutoEndpoint`, stored as host:port as soon
      as a port answers the hello), through each host — milliseconds;
   2. only if that does not answer: every port from 49152 up that accepts a connect on
-     **127.0.0.1** (48 at a time, 300 ms each, about half a second to two seconds), each
-     then checked through the hosts.
+     **127.0.0.1** (48 at a time, 300 ms each, about half a second to two seconds), all
+     then checked through the hosts at once, an earlier host and port winning over a later
+     one that answers sooner.
   Ports are listed on 127.0.0.1 because a proxy's TUN accepts every TCP connect to
   `10.7.0.1`, so probing there shows every port open. A candidate counts only when an
   RPPairing hello (`"RPPairing"` + u16 BE length + the handshake JSON) sent through the
@@ -854,11 +932,13 @@ runs over that path and returns all 48 keys.
     does — so a network change does not scan (it only reconnects, through whichever host
     answers), and an open that fails after the hello keeps the port remembered. The port
     is remembered as soon as it answers, before the open. A scan that finds nothing backs
-    off 1 → 2 → … → 15 min; a launch, a settings change or a success resets that, and the
-    remembered port is still tried on every ten-second retry in between.
+    off 1 → 2 → … → 15 min (`PortScanPolicy`); a launch, a settings change or a success
+    resets that, and the remembered port is still tried on every ten-second retry in
+    between.
   - A custom endpoint with a port is used exactly as typed and never replaced; a host
-    without a port gets the port discovered. A stored `10.7.0.1:49152` from builds before
-    automatic selection is cleared once (`remotePairingEndpointAutoMigrated`).
+    without a port gets the port discovered, the remembered one first: the port belongs to
+    the phone, not to the route. `RemoteEndpoint` parses what is typed, and the field says
+    so when it is not an endpoint.
   - The status row and Raw data show the host:port in use; *Finding the Remote Pairing
     port…* while discovering.
   - The dynamic tunnel port is dialled on the **same peer address** as the first
@@ -875,28 +955,38 @@ runs over that path and returns all 48 keys.
   and drops it on the first error; the next read reconnects. **Only pair-verify**, never
   pair-setup. `build-ios.sh` builds `lib/ios/libminiwatts_rp.a` (ignored by git;
   `build-ipa.sh` runs it first); `src/bin/mwrp-test.rs` drives the same API on Linux.
-  The simulator build does not link it (`OTHER_LDFLAGS[sdk=iphoneos*]`) and
-  `RemoteBattery.swift` compiles the calls out there.
-- `Core/Sensors/RemoteBattery.swift` — its own thread, a read every 10 s, status enum,
-  pairing file in Application Support with `completeUntilFirstUserAuthentication` (see
-  *Background keep-alive*). `SensorProbe` merges the
-  latest reading if it is ≤ 60 s old; the sandbox's own keys win, and when the two
-  disagree about `ExternalConnected` the remote's momentary keys are dropped.
+  The library is linked, its module found and `PAIRED_BATTERY` set for the iphoneos SDK
+  alone. `PairedBatterySession.swift` is the only file that knows the C interface, and has
+  the refusals every other build gets instead.
+- `Core/Pairing/RemoteBattery.swift` — its own thread, a read every 10 s, status enum,
+  pairing file in Application Support with `completeUntilFirstUserAuthentication`, so a
+  tunnel that drops while locked can be rebuilt. `SnapshotReader` merges the latest reading
+  if it is ≤ 60 s old; the sandbox's own keys win. The reading's momentary keys are dropped
+  when the two disagree about `ExternalConnected`, and when the gauge last updated before
+  the charger last came or went (`PlugWatch`): swap one charger for another between two reads
+  and both sides say "connected", with the first one's name and voltage in the reading. That
+  can take half a minute after plugging in, during which the HID rails answer anyway. The
+  adapter's description comes from powerd first, for the same reason.
 - The remote `Voltage`/`InstantAmperage` trail the HID rails by 15–20 s
   (`UpdateTime`). `PowerSnapshot` therefore takes the rail first and the registry only
   where the rail is missing or reads exactly 0 A on battery — which turns discharge power
-  from the %-rate estimate into a measurement.
-- With mAh available, `PowerMonitor.updatePreciseRate` replaces the %-rate and the
+  from the %-rate estimate into a measurement. The battery temperature follows the same
+  rule: with the registry's first, the Battery readout and the heat map's battery pin were
+  two different temperatures on one screen.
+- With mAh available, `GaugeRateEstimator` replaces the %-rate and the
   forecast with ΔmAh/Δt × mean voltage over the last five minutes, timed by `UpdateTime`.
 - **mAh over full mAh is not the level.** iOS shows `CurrentCapacity`, on a scale of its
   own: a Mac read 3929 of 5022 mAh, 78.2 %, at a level of 80 %. So the page shows the level
   and prints the mAh beside it, and the forecast takes only its rate from the mAh
-  (`rawChargePercent`) and counts from the level. The gap has not been measured on an iPhone.
+  (`BatteryGauge.chargePercent`) and counts from the level. The gap has not been measured on an iPhone.
 - **Raw data's copy hides serial numbers** (`RawDataPrivacy`), because dumps are pasted into
   public issues. The full entry has the battery's `Serial` and the charger's `SerialString`,
   the latter nested in `AdapterDetails` and `AppleRawAdapterDetails`; `ManufacturerData` goes
   with them. The charger's was in dumps before Remote Pairing too, wherever powerd gives one.
-  The page itself still shows everything.
+  Accessory identifiers and names go too, and a custom endpoint's host, which failure
+  messages repeat. A probe that turns what it reads into text makes a `ProbedValue`, because
+  once a value is a string nothing can look inside it. The page itself still shows
+  everything.
 
 - Wireless input comes from `PowerTelemetryData.SystemPowerIn` (`PowerSnapshot.inputTelemetry`):
   used only on a wireless charger with no coil current sensor, and only while `UpdateTime` is
@@ -907,34 +997,35 @@ runs over that path and returns all 48 keys.
 
 ## Background keep-alive while charging
 
-`Background/BackgroundKeepAlive.swift`. Without it the app is suspended seconds after it
-leaves the screen, and the tick, the HID reads, the paired battery reads and the session
-all stop with it, and an unplug is only noticed on the next launch. It does not help the
-Live Activity (below). It loops one second of generated 8 kHz silence through an `AVAudioPlayer` on
-a `.playback` + `.mixWithOthers` session at volume 0 (the `audio` background mode was
-already declared for the floating meter).
+`BackgroundKeepAlive` in `Glances/`, by the rules of `KeepAlivePolicy` in `Core/Glances/`.
+Without it the app is suspended seconds after it leaves the screen, and the tick, the HID
+reads, the paired battery reads and the session all stop with it, and an unplug is only
+noticed on the next launch. It does not help the Live Activity (below). It loops one second
+of generated 8 kHz silence through an `AVAudioPlayer` on a `.playback` + `.mixWithOthers`
+session at volume 0 (the `audio` background mode was already declared for the floating
+meter).
 
 - **Starts** only from a tick with a charger connected and the app in front (or the
   floating meter up): iOS refuses to begin playback from a suspended app, so a charger
   connected while suspended is picked up on the next launch. Retried every 10 s if refused.
 - **Stops** 5 s after `externalConnected` goes false (foreground or not); in the
   background, after 3 min plugged in but not taking charge (full, held, refused); or when
-  switched off. On a background stop `RootView` pauses the monitor and flushes the widget
-  itself, and `stop()` takes an 8 s background task so the Live Activity's end and the
-  session save finish before suspension. It runs after `liveActivity.sync` on the tick for
-  the same reason.
-- `scenePhase == .background` no longer pauses the monitor while it runs. The floating
-  meter and the keep-alive share the audio session; neither deactivates it while the other
-  is running.
+  switched off. Once stopped for that it stays stopped until the battery charges again: with
+  the floating meter up it may start from the background, and a phone held at 80 % went round
+  every three minutes. On a background stop `GlanceCoordinator` pauses the monitor and flushes the
+  widget at the end of the same tick, and `stop()` takes an 8 s background task so the Live
+  Activity's end and the session save finish before suspension. It runs after the live
+  activity on the tick for the same reason.
+- Entering the background does not pause the monitor while it runs. The floating meter and
+  the keep-alive share the audio session through `PlaybackSession`, which ends it when the
+  last of them lets go.
 - Interruptions (a call, a non-mixable app) set `.interrupted`; playback is resumed on
   `.ended` or on a later tick. A media-services reset rebuilds the player.
-- The pairing file is now `completeUntilFirstUserAuthentication` (was `complete`), so a
-  tunnel that drops while locked can be rebuilt; existing files are relaxed at
-  `RemoteBattery.start()`.
-- While a fresh Remote Pairing reading exists, `SensorProbe` reads only `BatteryInstalled`
-  and `ExternalConnected` locally, by name (`IOKitBattery.readRegistryProperties(keys:)`):
-  the whole-entry read logs a kernel sandbox denial per filtered key, ~20 lines a second,
-  which ran all day once the keep-alive kept the tick going. Without RP nothing changes.
+- The whole-entry registry read logs a kernel sandbox denial per filtered key, ~20 lines a
+  second, which ran all day once the keep-alive kept the tick going. So `SnapshotReader`
+  reads the entry whole after launch, after a plug event and every fifteen ticks, and in
+  between asks by name for the keys that answered. `IOPSCopyChargeStatus` is not asked again
+  once it has refused.
 - Setting: Settings › Recording › "Keep running in the background while charging",
   default off, key `keepRunningInBackgroundWhileCharging`.
 - On iOS 27.3 silence alone is not enough for the Live Activity: `liveactivitiesd` logs
@@ -1004,9 +1095,11 @@ faked level rising 1 % per 15 s. Not on a device.
 ## Missing readings, energy totals and hold state
 
 - **A missing reading is `nil` all the way down**, not 0: `LiveSample` and `ChargeSample`
-  carry optional watts, the charts break their lines at a hole (`runPoints` in
-  `Charts.swift`; a reading alone between two holes is a dot), and `EnergyAccumulator`
-  integrates a rail only over intervals where both ends were read. Files written before
+  carry optional watts, the charts break their lines at a hole (`ChartSeries`; a reading
+  alone between two holes is a dot), and `TrapezoidIntegral` integrates a rail only over
+  intervals where both ends were read. A stretch the app did not watch is a hole as well,
+  though no sample says so: it is told by the step between two samples, which in a session
+  has to be judged against its neighbours, since thinning spreads them out. Files written before
   v1.5.0 stored a missing input as 0, so "was the adapter side measured" is asked of the
   totals (`measuredInputWattHours`), never of the samples.
 - **`EnergyTotals` keeps a paired total.** Efficiency ("Cell share") and the remainder
@@ -1018,17 +1111,23 @@ faked level rising 1 % per 15 s. Not on a device.
 - **The remainder is not heat.** Input minus what reaches the cell is the phone's own load
   plus conversion loss, so it is labelled "Load + loss", never "lost as heat".
 - **Hold state has three values.** `.unknown` means no battery-current reading at all, not
-  "not sure yet". `measuredHoldState` reads the merged `batteryCurrent` (HID rail, or the
-  registry where that answers instead — the simulator). `PowerMonitor` debounces *changes*
-  for 30 s; the first reading of a run is taken as it stands, or every cold launch during
+  "not sure yet". The evidence is the merged `batteryAmps` (HID rail, or the
+  registry where that answers instead — the simulator). `ChargeHoldFilter` debounces
+  *changes* for 30 s; the first reading of a run is taken as it stands, or every cold launch during
   a real hold — most launches, with an 80 % limit — showed "unknown" for half a minute.
-- **The rate estimate survives a short background.** `pause()` leaves the percent log
-  alone; a hole over 120 s clears it, a shorter one restarts it only if the level moved
-  inside the hole.
-- **An unreadable history file is moved aside**, to `charge-sessions.corrupt-<time>.json`,
-  and Raw data says so. Moved, not copied, or every launch sets aside another one.
-  The battery archive does the same (`battery-archive.corrupt-<time>.json`, said on its
-  page), but only when the file was read and cannot be decoded.
+- **The rate estimate survives a short background.** `pause()` leaves the log of level
+  changes alone; a hole over 120 s clears it, a shorter one restarts it only if the level
+  moved inside the hole. Charging, idle on a charger and running on battery are three
+  states, and each starts a new log: told apart by `isCharging` alone, a level that dipped
+  once during a three-hour hold made the first figure after unplugging a few hundredths of
+  a watt.
+- **A file that cannot be decoded is moved aside** (`JSONFile`), to
+  `charge-sessions.corrupt-<time>.json`, and Raw data says so. Moved, not copied, or every
+  launch sets aside another one. The battery archive does the same
+  (`battery-archive.corrupt-<time>.json`, said on its page).
+- **A session is kept for what reached the cell, too.** A wireless charge has no input
+  figure, and with a level that moves in fives a five-minute top-up left no other trace: it
+  was dropped as a cable reseat.
 - A build older than v1.5.0 cannot read a v1.5.0 history file (optional samples), and
   would overwrite it. Nothing to do about that from here; it only bites on a downgrade.
 

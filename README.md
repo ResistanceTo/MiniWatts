@@ -6,8 +6,9 @@
 
 An iPhone and iPad battery and charging monitor built on Apple's private APIs. It reads the
 device's own power-management sensors — the ones iOS uses to run the charge — and shows
-what the charger is delivering, how much of it reaches the cell, where the rest goes as
-heat, and what every temperature sensor in the device is doing while it happens.
+what the charger is delivering, how much of it reaches the cell, how much goes to the
+device's own load and to conversion loss, and what every temperature sensor in it is doing
+while it happens.
 
 | Power | Thermal | Adapter | History |
 |:-:|:-:|:-:|:-:|
@@ -119,6 +120,12 @@ rustup target add aarch64-apple-ios
 ```bash
 ./scripts/build-ipa.sh                             # unsigned, what Releases ships
 TEAM_ID=ABCDE12345 ./scripts/build-ipa.sh signed   # signed, for your own device
+```
+
+The tests need no device. They run on the Mac, and in CI before anything is built:
+
+```bash
+./scripts/test.sh
 ```
 
 [`CLAUDE.md`](CLAUDE.md) is the engineering notebook: which APIs the sandbox blocks and

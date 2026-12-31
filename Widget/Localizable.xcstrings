@@ -11,76 +11,6 @@
         }
       }
     },
-    "Battery cell" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "电芯"
-          }
-        }
-      }
-    },
-    "Battery pack voltage" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "电池组电压"
-          }
-        }
-      }
-    },
-    "Battery rail voltage" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "电池轨电压"
-          }
-        }
-      }
-    },
-    "Camera" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "相机"
-          }
-        }
-      }
-    },
-    "Charge IC" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "充电芯片"
-          }
-        }
-      }
-    },
-    "Charge IC die" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "充电芯片核心温度"
-          }
-        }
-      }
-    },
-    "Charge IC junction" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "充电芯片结温"
-          }
-        }
-      }
-    },
     "Charge power" : {
       "localizations" : {
         "zh-Hans" : {
@@ -121,52 +51,12 @@
         }
       }
     },
-    "Chassis" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "机身"
-          }
-        }
-      }
-    },
-    "Current into battery" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "电池充电电流"
-          }
-        }
-      }
-    },
-    "Display" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "屏幕"
-          }
-        }
-      }
-    },
     "drawn from battery" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "由电池供电"
-          }
-        }
-      }
-    },
-    "Finishing charge" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "即将充满"
           }
         }
       }
@@ -231,39 +121,6 @@
         }
       }
     },
-    "Manufacturer" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "制造商"
-          }
-        }
-      }
-    },
-    "Model" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "型号"
-          }
-        }
-      }
-    },
-    "Name" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "名称"
-          }
-        }
-      }
-    },
     "No reading" : {
       "localizations" : {
         "zh-Hans" : {
@@ -294,16 +151,6 @@
         }
       }
     },
-    "Other sensors" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "其他传感器"
-          }
-        }
-      }
-    },
     "Paused — open MiniWatts to resume" : {
       "localizations" : {
         "zh-Hans" : {
@@ -324,16 +171,6 @@
         }
       }
     },
-    "Radios" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "射频模块"
-          }
-        }
-      }
-    },
     "Since %@" : {
       "localizations" : {
         "zh-Hans" : {
@@ -344,126 +181,12 @@
         }
       }
     },
-    "SoC dies" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SoC 芯片"
-          }
-        }
-      }
-    },
-    "Source" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "来源"
-          }
-        }
-      }
-    },
-    "Storage" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "存储"
-          }
-        }
-      }
-    },
     "Updated %@" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "更新于 %@"
-          }
-        }
-      }
-    },
-    "USB-C" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "USB-C"
-          }
-        }
-      }
-    },
-    "USB-C input current" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "USB-C 输入电流"
-          }
-        }
-      }
-    },
-    "USB-C input voltage" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "USB-C 输入电压"
-          }
-        }
-      }
-    },
-    "Watts" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "功率"
-          }
-        }
-      }
-    },
-    "Wireless" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无线"
-          }
-        }
-      }
-    },
-    "Wireless coil" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无线充电线圈"
-          }
-        }
-      }
-    },
-    "Wireless input current" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无线输入电流"
-          }
-        }
-      }
-    },
-    "Wireless input voltage" : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无线输入电压"
           }
         }
       }

@@ -2,18 +2,21 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Picture in Picture is built on the media playback stack and will not start
-	     without this. MiniWatts plays no audio: the floating meter is a video
-	     surface it paints once a second, and its audio session mixes with others
-	     so whatever is already playing keeps playing. -->
+	<!-- For two things. Picture in Picture is built on the media playback stack and will
+	     not start without it: the floating meter is a video surface painted once a
+	     second. And the background keep-alive, off by default, loops silence so that
+	     readings go on through a charge. Nothing is ever heard, and the session mixes
+	     with others so whatever is already playing keeps playing. -->
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
 	</array>
+	<!-- Has a build setting too, but there the sentence would be written out once for
+	     each configuration. The translation is in InfoPlist.xcstrings. -->
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>When you enable precise battery readings, MiniWatts uses the local network to connect to this device’s battery diagnostics service.</string>
-	<!-- Opening an analytics log with MiniWatts. Like the key above, these two have no
-	     build setting; everything that has one is an INFOPLIST_KEY_* setting. -->
+	<!-- Opening an analytics log with MiniWatts. These two, like the background modes,
+	     have no build setting; everything else is an INFOPLIST_KEY_* setting. -->
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

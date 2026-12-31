@@ -9,7 +9,7 @@ import Foundation
 ///
 /// It runs in MiniWatts' own process. When the app is not running, iOS launches it in
 /// the background to perform the intent: no scene, no `RootView`, and no tick, because
-/// the tick only runs in the foreground. Two consequences:
+/// `GlanceCoordinator` starts that when the app comes to the front. Two consequences:
 ///
 /// - `PowerMonitor.snapshot` is useless here — it is as old as the last tick, which may
 ///   be hours. The intent reads fresh through `readNow()`, which also skips everything
@@ -50,22 +50,15 @@ struct GetReadingIntent: AppIntent {
         // The one shared probe reads off the main actor; only its immutable
         // snapshot crosses back before the result is converted for Shortcuts.
         let snapshot = await monitor.readNow()
-        let value = metric.value(in: snapshot).map { metric.present($0, in: unit) }
+        let value = metric.value(in: snapshot).map { metric.present($0, in: unit.displayUnit) }
         return .result(value: value)
     }
 }
 
-/// What the action can return: the four readings the live activity offers, under the
-/// same names and taken from the same snapshot fields — so "SoC temperature" in a
-/// shortcut is the number the Dynamic Island shows — plus the charge level, which an
-/// automation wants and the live activity has no need to be told.
-nonisolated enum ReadingMetric: String, AppEnum {
-    case batteryTemperature
-    case socTemperature
-    case hottestTemperature
-    case chargingPower
-    case chargeLevel
-
+// The cases are declared in Core, and what each one reads. `AppEnum` is added here so that
+// Core needs nothing from AppIntents. The names below and the type names are what people's
+// shortcuts were built with, and the raw values are what they stored.
+nonisolated extension ReadingMetric: AppEnum {
     static var typeDisplayRepresentation: TypeDisplayRepresentation { "Reading" }
 
     static var caseDisplayRepresentations: [ReadingMetric: DisplayRepresentation] {
@@ -76,54 +69,6 @@ nonisolated enum ReadingMetric: String, AppEnum {
             .chargingPower: "Charging power",
             .chargeLevel: "Charge level",
         ]
-    }
-
-    var isTemperature: Bool {
-        switch self {
-        case .batteryTemperature, .socTemperature, .hottestTemperature: true
-        case .chargingPower, .chargeLevel: false
-        }
-    }
-
-    /// The reading in its own unit — °C, W or % — or nil when there is none.
-    ///
-    /// Nil is load-bearing. The automation this exists for is a cutoff: charger off
-    /// above 40 °C. A missing reading handed over as 0, or as the last value seen, makes
-    /// that comparison false for as long as the sensor stays silent, and the charger
-    /// stays on — it fails open, and silently, which is the one way a safety cutoff
-    /// must never fail. Returned as no value, Shortcuts' "does not have any value" can
-    /// catch it and switch the plug off anyway. It is also what the rest of the app
-    /// already does: a missing reading renders as a dash, never as 0.
-    func value(in snapshot: PowerSnapshot) -> Double? {
-        switch self {
-        case .batteryTemperature:
-            snapshot.batteryTemperature
-        case .socTemperature:
-            snapshot.socTemperature
-        case .hottestTemperature:
-            snapshot.hottestSensor?.value
-        case .chargingPower:
-            // Unplugged is not a missing reading but a known zero: nothing is charging.
-            // Plugged in and unmeasured is the case that stays nil. The figure itself
-            // is `ChargeReading`'s, which is what the live activity and widget show.
-            snapshot.externalConnected ? ChargeReading(snapshot).watts : 0
-        case .chargeLevel:
-            snapshot.percent.map(Double.init)
-        }
-    }
-
-    /// Converted and rounded for Shortcuts, which prints whatever it is given: a raw
-    /// sensor value arrives as 36.203125. One decimal for temperatures, which is what
-    /// the app shows, and two for watts.
-    func present(_ value: Double, in unit: TemperatureUnit) -> Double {
-        switch self {
-        case .batteryTemperature, .socTemperature, .hottestTemperature:
-            (unit.convert(celsius: value) * 10).rounded() / 10
-        case .chargingPower:
-            (value * 100).rounded() / 100
-        case .chargeLevel:
-            value
-        }
     }
 }
 
@@ -140,10 +85,11 @@ nonisolated enum TemperatureUnit: String, AppEnum {
         ]
     }
 
-    func convert(celsius: Double) -> Double {
+    /// Asked for by the shortcut, whatever the app itself is set to.
+    var displayUnit: TemperatureDisplayUnit {
         switch self {
-        case .celsius: celsius
-        case .fahrenheit: celsius * 9 / 5 + 32
+        case .celsius: .celsius
+        case .fahrenheit: .fahrenheit
         }
     }
 }
